@@ -14,9 +14,9 @@ import {
 import {
   searchArxiv, filterQuality, drillDownRefs, recommendFromLibrary,
   itemToPaperDraft, renderSearchResults,
-} from './lab/retrieve.js?v=52';
+} from './lab/retrieve.js?v=53';
 import { corpusToPapers, buildCitationGraph, generateSurvey, renderGraphSvg, DEMO_CORPUS } from './lab/graph.js';
-import { runAgent, renderPlanHtml, renderThoughtsHtml, planTasks } from './lab/agent.js?v=52';
+import { runAgent, renderPlanHtml, renderThoughtsHtml, planTasks } from './lab/agent.js?v=53';
 
 function $(id) { return document.getElementById(id); }
 function toast(msg) {
@@ -404,9 +404,11 @@ window.polishReaderZh = async function () {
       return window.api(body.action, body.extra || {}, body.text, body.filename);
     }
     const base = (window.LX_API_BASE || '').replace(/\/$/, '');
+    const headers = { 'Content-Type': 'application/json' };
+    if (base) headers['X-Pinggy-No-Screen'] = '1';
     const r = await fetch((base || '') + '/api/run', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: headers,
       body: JSON.stringify(Object.assign({ model: 'glm-4-flash' }, body)),
     });
     if (!r.ok) throw new Error('HTTP ' + r.status);

@@ -73,7 +73,7 @@ def _no_cache(resp):
     allow = _cors_origin()
     if allow:
         resp.headers["Access-Control-Allow-Origin"] = allow
-        resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+        resp.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Pinggy-No-Screen"
         resp.headers["Access-Control-Allow-Methods"] = "GET, POST, DELETE, OPTIONS"
         resp.headers["Vary"] = "Origin"
     return resp

@@ -150,6 +150,7 @@
     // Pages 走同源公网代理，避免浏览器直连智谱被 CORS 拦截
     var liveUrl = (isStaticHost() && PUBLIC_API_BASE) ? (PUBLIC_API_BASE + "/api/llm") : LIVE_URLS[spec.provider];
     var headers = { "Content-Type": "application/json" };
+    if (isStaticHost() && PUBLIC_API_BASE) headers["X-Pinggy-No-Screen"] = "1";
     if (!isStaticHost() || !PUBLIC_API_BASE) {
       headers.Authorization = "Bearer " + keyFor(spec);
     }
@@ -180,9 +181,11 @@
   function api(action, extra, text, filename) {
     loading(true);
     function runOnBase(base) {
+      var headers = { "Content-Type": "application/json" };
+      if (base) headers["X-Pinggy-No-Screen"] = "1";
       return fetch((base || "") + "/api/run", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: headers,
         body: JSON.stringify({
           action: action,
           model: modelId(),

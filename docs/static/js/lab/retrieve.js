@@ -19,7 +19,10 @@ function isStaticHost() {
 function fetchWithTimeout(url, ms) {
   const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timer = setTimeout(() => { if (ctrl) ctrl.abort(); }, ms || 8000);
-  return fetch(url, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined }).finally(() => clearTimeout(timer));
+  const headers = {};
+  const base = apiBase();
+  if (base && String(url).indexOf(base) === 0) headers['X-Pinggy-No-Screen'] = '1';
+  return fetch(url, { cache: 'no-store', headers: headers, signal: ctrl ? ctrl.signal : undefined }).finally(() => clearTimeout(timer));
 }
 
 function proxySearchUrl(q, max, year, cat) {

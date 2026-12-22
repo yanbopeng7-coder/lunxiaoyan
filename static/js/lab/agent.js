@@ -5,7 +5,7 @@
 import { listPapers, ingestText, savePaper, loadDemoPair, findDuplicates } from './library.js';
 import { answerQuestion, comparePapers } from './rag.js';
 import { corpusToPapers, buildCitationGraph, generateSurvey, DEMO_CORPUS } from './graph.js';
-import { searchArxiv, filterQuality, recommendFromLibrary } from './retrieve.js?v=52';
+import { searchArxiv, filterQuality, recommendFromLibrary } from './retrieve.js?v=53';
 import { buildOutline, diagramFromIdea, toMermaid } from './writing.js';
 import { esc, uid, sleep, sourceBadge } from './core.js';
 
