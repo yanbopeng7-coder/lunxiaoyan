@@ -5,21 +5,165 @@ import { contentTokens, jaccard, esc, trimQuote, uid } from './core.js';
 import { parseStructuredText } from './library.js';
 
 function apiBase() {
-  if (typeof window !== 'undefined' && window.PUBLIC_API_BASE) return String(window.PUBLIC_API_BASE).replace(/\/$/, '');
+  if (typeof window === 'undefined') return '';
+  const raw = window.PUBLIC_API_BASE || window.LX_API_BASE || '';
+  return String(raw).replace(/\/$/, '');
+}
+
+function isStaticHost() {
+  if (typeof location === 'undefined') return false;
+  const h = location.hostname || '';
+  return location.protocol === 'file:' || /github\.io$/i.test(h);
+}
+
+function fetchWithTimeout(url, ms) {
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = setTimeout(() => { if (ctrl) ctrl.abort(); }, ms || 8000);
+  return fetch(url, { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined }).finally(() => clearTimeout(timer));
+}
+
+function proxySearchUrl(q, max, year, cat) {
+  const base = apiBase();
+  // GitHub Pages 没有 /api/arxiv；没有公网后端时不要先打一个必然 404 的地址
+  if (isStaticHost() && !base) return '';
+  return `${base}/api/arxiv?q=${encodeURIComponent(q)}&max=${max}&year=${encodeURIComponent(year || '')}&cat=${encodeURIComponent(cat || '')}`;
+}
+
+function invertAbstract(inv) {
+  if (!inv || typeof inv !== 'object') return '';
+  const words = [];
+  Object.keys(inv).forEach((w) => {
+    (inv[w] || []).forEach((i) => { words[i] = w; });
+  });
+  return words.filter(Boolean).join(' ');
+}
+
+function arxivIdFromWork(work) {
+  const ids = (work && work.ids) || {};
+  const raw = String(ids.arxiv || ids.doi || '');
+  const fromIds = raw.match(/(\d{4}\.\d{4,5})(?:v\d+)?/i);
+  if (fromIds) return fromIds[1];
+  const locs = []
+    .concat(work.locations || [])
+    .concat(work.best_oa_location ? [work.best_oa_location] : [])
+    .concat(work.primary_location ? [work.primary_location] : []);
+  for (let i = 0; i < locs.length; i++) {
+    const u = String((locs[i] && (locs[i].landing_page_url || locs[i].pdf_url)) || '');
+    const m = u.match(/arxiv\.org\/(?:abs|pdf|html)\/(\d{4}\.\d{4,5})/i);
+    if (m) return m[1];
+  }
   return '';
+}
+
+function githubFromText(text) {
+  const m = String(text || '').match(/https?:\/\/github\.com\/[^\s)>\]]+/i);
+  return m ? m[0].replace(/[.,;]+$/, '') : '';
+}
+
+function workToItem(work) {
+  const arxivId = arxivIdFromWork(work);
+  const summary = invertAbstract(work.abstract_inverted_index).replace(/\s+/g, ' ').trim();
+  const authors = (work.authorships || [])
+    .map((a) => (a && a.author && a.author.display_name) || '')
+    .filter(Boolean)
+    .slice(0, 6)
+    .join(', ');
+  const year = work.publication_year ? String(work.publication_year) : '';
+  const published = (work.publication_date || year || '').slice(0, 10);
+  const oa = (work.open_access && work.open_access.oa_url) || '';
+  const pdf = arxivId ? ('https://arxiv.org/pdf/' + arxivId) : oa;
+  const abs = arxivId ? ('https://arxiv.org/abs/' + arxivId) : (work.doi || oa || '');
+  return {
+    id: arxivId || String(work.id || '').split('/').pop(),
+    title: work.display_name || work.title || '',
+    authors,
+    summary: summary.slice(0, 1200),
+    published,
+    cat: '',
+    pdf,
+    abs,
+    github: githubFromText(summary),
+  };
+}
+
+async function searchOpenAlex(q, { max = 8, year = '' } = {}) {
+  const n = Math.min(Math.max(Number(max) || 8, 1), 20);
+  let url = 'https://api.openalex.org/works?search=' + encodeURIComponent(q) + '&per-page=' + n;
+  if (/^\d{4}$/.test(String(year || ''))) url += '&filter=publication_year:' + year;
+  if (/^\d{4}\.\d{4,5}(v\d+)?$/.test(q)) {
+    url = 'https://api.openalex.org/works?filter=ids.arxiv:' + encodeURIComponent(q.replace(/v\d+$/, '')) + '&per-page=1';
+  }
+  const r = await fetchWithTimeout(url, 8000);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const data = await r.json();
+  const items = (data.results || []).map(workToItem).filter((it) => it.title);
+  if (!items.length) throw new Error('empty');
+  return items;
+}
+
+function stripTags(s) {
+  return String(s || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function crossrefToItem(work) {
+  const doi = String(work.DOI || '');
+  const arxiv = (doi.match(/arxiv\.(\d{4}\.\d{4,5})/i) || [])[1] || '';
+  const authors = (work.author || [])
+    .map((a) => [a.given, a.family].filter(Boolean).join(' '))
+    .filter(Boolean)
+    .slice(0, 6)
+    .join(', ');
+  const parts = (((work.issued || {})['date-parts'] || [])[0] || []);
+  const published = parts.length ? parts.join('-') : '';
+  const pdfLink = ((work.link || []).find((l) => /pdf/i.test(l['content-type'] || '') || /pdf/i.test(l.URL || '')) || {}).URL || '';
+  const summary = stripTags(work.abstract || work.subtitle || '');
+  return {
+    id: arxiv || doi,
+    title: ((work.title || [])[0] || '').trim(),
+    authors,
+    summary: summary.slice(0, 1200),
+    published,
+    cat: '',
+    pdf: arxiv ? ('https://arxiv.org/pdf/' + arxiv) : pdfLink,
+    abs: arxiv ? ('https://arxiv.org/abs/' + arxiv) : (work.URL || (doi ? ('https://doi.org/' + doi) : '')),
+    github: githubFromText(summary),
+  };
+}
+
+async function searchCrossref(q, { max = 8, year = '' } = {}) {
+  const n = Math.min(Math.max(Number(max) || 8, 1), 20);
+  let url = 'https://api.crossref.org/works?query=' + encodeURIComponent(q) + '&rows=' + n;
+  if (/^\d{4}$/.test(String(year || ''))) url += '&filter=from-pub-date:' + year + ',until-pub-date:' + year;
+  const r = await fetchWithTimeout(url, 8000);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const data = await r.json();
+  const items = (((data.message || {}).items) || []).map(crossrefToItem).filter((it) => it.title);
+  if (!items.length) throw new Error('empty');
+  return items;
 }
 
 export async function searchArxiv(query, { max = 8, year = '', cat = '' } = {}) {
   const q = String(query || '').trim();
   if (!q) return { ok: false, error: '请输入检索词', items: [] };
-  const url = `${apiBase()}/api/arxiv?q=${encodeURIComponent(q)}&max=${max}&year=${encodeURIComponent(year || '')}&cat=${encodeURIComponent(cat || '')}`;
+  const proxy = proxySearchUrl(q, max, year, cat);
+  if (proxy) {
+    try {
+      const r = await fetchWithTimeout(proxy, 8000);
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const data = await r.json();
+      const items = data.items || [];
+      if (items.length) return { ok: true, items, source: data.source || 'arxiv' };
+    } catch (e) { /* 继续走公开学术检索 */ }
+  }
   try {
-    const r = await fetch(url, { cache: 'no-store' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const data = await r.json();
-    return { ok: true, items: data.items || [], source: data.source || 'arxiv' };
+    const items = await searchOpenAlex(q, { max, year });
+    const filtered = cat ? items.filter((it) => !it.cat || it.cat === cat) : items;
+    return { ok: true, items: filtered.length ? filtered : items, source: 'openalex' };
+  } catch (e) { /* 再试 Crossref */ }
+  try {
+    const items = await searchCrossref(q, { max, year });
+    return { ok: true, items, source: 'crossref' };
   } catch (e) {
-    // 离线回退：本地演示结果
     return { ok: true, offline: true, items: offlineDemo(q, year, cat), source: 'offline-demo' };
   }
 }
@@ -110,7 +254,7 @@ function offlineDemo(q, year, cat) {
 export function filterQuality(items) {
   return (items || []).filter((it) => {
     const s = String(it.summary || '');
-    if (s.length < 40) return false;
+    if (s.length < 40 && !(it.title && it.id)) return false;
     if (/workshop poster abstract only/i.test(s)) return false;
     return true;
   }).map((it) => ({
@@ -142,7 +286,7 @@ export async function drillDownRefs(refText) {
   return out;
 }
 
-export function recommendFromLibrary(papers, { likes = {}, dislikes = {} } = {}) {
+export async function recommendFromLibrary(papers, { likes = {}, dislikes = {} } = {}) {
   if (!papers.length) return [];
   const corpus = papers.map((p) => ({
     p,
@@ -161,8 +305,15 @@ export function recommendFromLibrary(papers, { likes = {}, dislikes = {} } = {})
       });
     }
   }
-  // 也生成“外部种子推荐”
-  const seeds = offlineDemo(papers[0].title || 'transformer');
+  // 外部推荐优先走实时检索，失败才用本地样例
+  let seeds = [];
+  try {
+    const live = await searchArxiv(papers[0].title || papers[0].abstract || 'transformer', { max: 6 });
+    seeds = live.items || [];
+  } catch (e) {
+    seeds = [];
+  }
+  if (!seeds.length) seeds = offlineDemo(papers[0].title || 'transformer');
   seeds.forEach((s) => {
     const already = papers.some((p) => (p.arxiv || '').includes(s.id) || normalizeLoose(p.title) === normalizeLoose(s.title));
     if (already) return;
@@ -213,7 +364,9 @@ export function renderSearchResults(items) {
       <p>${esc(trimQuote(it.summary, 180))}</p>
       <p class="muted">${esc(it.reason || '')}</p>
       <button type="button" class="btn ghost btn-ingest" data-id="${esc(it.id)}">入库</button>
+      ${it.abs || /^\d{4}\.\d{4,5}/.test(String(it.id || '')) ? `<a class="btn ghost" href="${esc(it.abs || ('https://arxiv.org/abs/' + it.id))}" target="_blank" rel="noopener">arXiv</a>` : ''}
       ${it.pdf ? `<a class="btn ghost" href="${esc(it.pdf)}" target="_blank" rel="noopener">PDF</a>` : ''}
+      ${it.github ? `<a class="btn ghost" href="${esc(it.github)}" target="_blank" rel="noopener">GitHub</a>` : ''}
       <button type="button" class="btn ghost btn-like" data-id="${esc(it.id)}">赞</button>
       <button type="button" class="btn ghost btn-dislike" data-id="${esc(it.id)}">踩</button>
     </div>`).join('');

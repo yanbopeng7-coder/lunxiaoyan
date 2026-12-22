@@ -47,6 +47,7 @@
   }
   // GitHub Pages 不能直连智谱（CORS）。走公网 Flask API（隧道），密钥在服务端，评委免填。
   var PUBLIC_API_BASE = (window.LX_API_BASE || "").replace(/\/$/, "");
+  window.PUBLIC_API_BASE = PUBLIC_API_BASE;
   var _apiBaseReady = null;
   function apiBase() {
     if (!isStaticHost()) return "";

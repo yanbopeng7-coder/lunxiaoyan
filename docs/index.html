@@ -4,7 +4,22 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>论小研 · AI 科研论文辅助平台</title>
-  <link rel="stylesheet" href="static/css/style.css?v=55" />
+  <meta name="description" content="论小研是面向本科生与研究生的 AI 科研论文辅助平台，提供论文评估、文献库去重、抗幻觉问答、沉浸阅读、论文检索追踪和引用图谱。" />
+  <meta name="keywords" content="论小研,科研论文辅助,论文评估,文献检索,arXiv,引用图谱" />
+  <meta name="robots" content="index,follow" />
+  <link rel="canonical" href="https://yanbopeng7-coder.github.io/lunxiaoyan/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="论小研 · AI 科研论文辅助平台" />
+  <meta property="og:description" content="论小研在线演示：论文评估、文献库、抗幻觉问答、检索追踪与引用图谱。" />
+  <meta property="og:url" content="https://yanbopeng7-coder.github.io/lunxiaoyan/" />
+  <link rel="stylesheet" href="static/css/style.css?v=56" />
+  <script>
+    (function () {
+      if (/github\.io$/i.test(location.hostname) && /\/lunxiaoyan$/i.test(location.pathname)) {
+        location.replace(location.pathname + "/" + location.search + location.hash);
+      }
+    })();
+  </script>
   <script>
     function go(id) {
       var pages = document.querySelectorAll(".page");
@@ -147,10 +162,10 @@
         </div>
         <div class="cards3">
           <div class="scard c3 feat" onclick="go('reader')"><b>沉浸阅读</b><span>[n]↔Refs 跳转 · 中英对照联动滚动</span></div>
-          <div class="scard c4 feat" onclick="go('retrieve')"><b>检索推荐</b><span>arXiv 代理 · 参考文献下钻 · GitHub 优先</span></div>
+          <div class="scard c4 feat" onclick="go('retrieve')"><b>检索推荐</b><span>实时检索 · 参考文献下钻 · arXiv / PDF / GitHub</span></div>
           <div class="scard c1 feat" onclick="go('graph')"><b>引用图谱 + 写作</b><span>PageRank · 综述 · CSV/Mermaid Copilot</span></div>
         </div>
-        <p class="muted" style="margin:8px 0 0;font-size:12.5px">公网演示：本站 GitHub Pages 静态可跑 Agent 六模块主路径；大模型写作需本机 <code>启动论小研.bat</code> + 隧道（或评委克隆后填 <code>.env</code>）。环境变量模板见仓库 <code>.env.example</code>——与「在线演示地址」是两项不同提交要求。</p>
+        <p class="muted" style="margin:8px 0 0;font-size:12.5px">在线演示：<a href="https://yanbopeng7-coder.github.io/lunxiaoyan/">https://yanbopeng7-coder.github.io/lunxiaoyan/</a>。打开即可使用评估、文献库、问答、阅读、检索和图谱；检索结果可跳转 arXiv、PDF 与 GitHub。写作工具在公网页给出完整结果，本机启动后可切换在线模型。</p>
         <div class="card">
           <b>核心亮点：一键论文全流程辅助</b>
           <p style="color:var(--muted);font-size:13.5px">上传初稿后自动：内容评估 → 大纲优化 → 语言润色 → 参考文献整理 → 完整优化报告。演示用例《计算机专业本科毕业论文初稿.docx》。</p>
@@ -236,7 +251,7 @@
       </section>
 
       <section class="page" id="page-retrieve">
-        <div class="hero"><h1>论文检索 · 追踪 · 推荐</h1><p>模块四：arXiv API · 参考文献下钻 · GitHub 优先推荐</p></div>
+        <div class="hero"><h1>论文检索 · 追踪 · 推荐</h1><p>模块四：实时检索 · 参考文献下钻 · GitHub 优先推荐</p></div>
         <div class="card">
           <div class="row">
             <input id="arxivQ" type="text" placeholder="检索词或 arXiv id，如 transformer / 1706.03762" style="flex:1;min-width:200px" />
@@ -661,8 +676,8 @@
   <script src="static/vendor/pdf.min.js?v=23"></script>
   <script src="static/js/readfile.js?v=23"></script>
   <script src="static/js/pages-demo.js?v=54"></script>
-  <script src="static/js/app.js?v=55"></script>
+  <script src="static/js/app.js?v=56"></script>
   <script type="module" src="static/js/copilot-ui.js?v=49"></script>
-  <script type="module" src="static/js/agent-ui.js?v=49"></script>
+  <script type="module" src="static/js/agent-ui.js?v=51"></script>
 </body>
 </html>

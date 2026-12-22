@@ -4,9 +4,9 @@
 
 - 在线演示：https://yanbopeng7-coder.github.io/lunxiaoyan/
 - 仓库：https://github.com/yanbopeng7-coder/lunxiaoyan
-- 运行形态：GitHub Pages 纯静态 + 可选 Flask 后端（本地或 Linux 服务器，用于在线模型与 arXiv API）
+- 运行形态：GitHub Pages 纯静态 + 可选 Flask 后端（本地或 Linux 服务器，用于在线模型）
 
-> 默认不内置任何 API Key。核心六个模块可在浏览器内离线跑通；在线模型为可选增强。
+> 默认不内置任何 API Key。打开在线演示即可跑评估、文献库、问答、阅读、检索和图谱；检索会给出 arXiv、PDF 与 GitHub 链接。在线模型为可选增强。
 
 ## 一、功能模块
 
@@ -16,7 +16,7 @@
 | 文献库解析 | 批量 PDF 上传、SimHash 语义去重、v1/v7 版本提示、标题树/摘要/参考文献、Tesseract OCR、长文档分级加载 | `lab/library.js`、`static/vendor/pdf.min.js`、`assets/ocr` |
 | 抗幻觉问答 | BM25 稀疏检索、原文页/节锚点、证据不足拒答、多文对比 | `lab/rag.js` |
 | 沉浸阅读翻译 | 标题树导航、`[n]` ↔ References 双向跳转、中英对照、联动滚动 | `lab/reader.js` |
-| 检索追踪推荐 | arXiv 检索、参考文献下钻、GitHub 复现性优先、按本地库相关性排序 | `lab/retrieve.js`、Flask `/api/arxiv`（可选） |
+| 检索追踪推荐 | 实时检索、参考文献下钻、GitHub 复现性优先、按本地库相关性排序 | `lab/retrieve.js`、Flask `/api/arxiv`（可选，Pages 走公开学术检索） |
 | 引用图谱综述 | PageRank 基石节点、边缘衍生识别、自动综述、Future Work 去旧提新 | `lab/graph.js` |
 | 写作与可视化 | 无幻觉论文框架、Mermaid/Graphviz/TikZ/Matplotlib 架构图、CSV 图表 + Figure Caption | `lab/writing.js`、`copilot-ui.js` |
 

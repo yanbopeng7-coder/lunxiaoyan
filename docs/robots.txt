@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://yanbopeng7-coder.github.io/lunxiaoyan/sitemap.xml

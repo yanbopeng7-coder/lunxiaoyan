@@ -5,7 +5,7 @@
 import { listPapers, ingestText, savePaper, loadDemoPair, findDuplicates } from './library.js';
 import { answerQuestion, comparePapers } from './rag.js';
 import { corpusToPapers, buildCitationGraph, generateSurvey, DEMO_CORPUS } from './graph.js';
-import { searchArxiv, filterQuality, recommendFromLibrary } from './retrieve.js';
+import { searchArxiv, filterQuality, recommendFromLibrary } from './retrieve.js?v=51';
 import { buildOutline, diagramFromIdea, toMermaid } from './writing.js';
 import { esc, uid, sleep, sourceBadge } from './core.js';
 
@@ -124,16 +124,20 @@ async function runTool(step, ctx, onThink) {
       const res = await searchArxiv(q, { max: 5 });
       const items = filterQuality(res.items);
       await think(res.offline
-        ? `公网 API 不可用，已用离线演示结果 ${items.length} 条（Pages 静态可演示）`
+        ? `实时检索暂时不可用，已用本地样例 ${items.length} 条`
         : `返回 ${items.length} 条，优先标记含 GitHub 的条目`);
-      const recs = recommendFromLibrary(await listPapers());
-      const cards = items.slice(0, 5).map((it) =>
-        `<div class="hit-card"><b>${esc(it.title || '')}</b><div class="muted">${esc(it.authors || '')} · ${esc(it.published || '')} · ${esc(it.cat || '')}</div><p>${esc(it.summary || '')}</p>${it.github ? `<p class="muted">代码 ${esc(it.github)}</p>` : ''}</div>`
-      ).join('');
+      const recs = await recommendFromLibrary(await listPapers());
+      const cards = items.slice(0, 5).map((it) => {
+        const abs = it.abs || (it.id ? ('https://arxiv.org/abs/' + it.id) : '');
+        return `<div class="hit-card"><b>${esc(it.title || '')}</b><div class="muted">${esc(it.authors || '')} · ${esc(it.published || '')} · ${esc(it.cat || '')}</div><p>${esc(it.summary || '')}</p><p>${abs ? `<a href="${esc(abs)}" target="_blank" rel="noopener">arXiv</a> ` : ''}${it.pdf ? `<a href="${esc(it.pdf)}" target="_blank" rel="noopener">PDF</a> ` : ''}${it.github ? `<a href="${esc(it.github)}" target="_blank" rel="noopener">GitHub</a>` : ''}</p></div>`;
+      }).join('');
+      const liveText = res.offline
+        ? '实时检索暂时不可用，下面是本地样例。'
+        : ((res.source === 'openalex' || res.source === 'crossref') ? '来自公开学术检索，可打开 arXiv / PDF / GitHub。' : '来自 arXiv 接口。');
       return {
         ok: true,
         summary: `检索 ${items.length} 篇；本地推荐 ${recs.length} 条`,
-        html: sourceBadge('offline') + `<p>${res.offline ? 'arXiv 接口不可用，下面是本地样例，不是实时检索。' : '来自 arXiv 接口。'}</p>` + cards,
+        html: sourceBadge(res.offline ? 'offline' : 'model') + `<p>${liveText}</p>` + cards,
         data: { items, recs, offline: !!res.offline },
       };
     }

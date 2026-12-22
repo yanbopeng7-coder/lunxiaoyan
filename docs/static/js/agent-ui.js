@@ -14,9 +14,9 @@ import {
 import {
   searchArxiv, filterQuality, drillDownRefs, recommendFromLibrary,
   itemToPaperDraft, renderSearchResults,
-} from './lab/retrieve.js';
+} from './lab/retrieve.js?v=51';
 import { corpusToPapers, buildCitationGraph, generateSurvey, renderGraphSvg, DEMO_CORPUS } from './lab/graph.js';
-import { runAgent, renderPlanHtml, renderThoughtsHtml, planTasks } from './lab/agent.js';
+import { runAgent, renderPlanHtml, renderThoughtsHtml, planTasks } from './lab/agent.js?v=51';
 
 function $(id) { return document.getElementById(id); }
 function toast(msg) {
@@ -436,7 +436,10 @@ window.runArxivSearch = async function () {
   const cat = (($('arxivCat') && $('arxivCat').value) || '').trim();
   const res = await searchArxiv(q, { max: 8, year, cat });
   const items = filterQuality(res.items);
-  setHtml('arxivOut', (res.offline ? sourceBadge('offline') + '<p class="muted">arXiv 接口不可用，下列为本地样例，不是实时检索。</p>' : sourceBadge('model') + '<p class="muted">来自 arXiv 接口的检索结果。</p>') + renderSearchResults(items));
+  const liveNote = (res.source === 'openalex' || res.source === 'crossref')
+    ? '来自公开学术检索，条目带 arXiv / PDF / GitHub 链接。'
+    : '来自 arXiv 接口的检索结果。';
+  setHtml('arxivOut', (res.offline ? sourceBadge('offline') + '<p class="muted">实时检索暂时不可用，下列为本地样例。</p>' : sourceBadge('model') + '<p class="muted">' + liveNote + '</p>') + renderSearchResults(items));
   bindIngestButtons($('arxivOut'));
 };
 
@@ -498,7 +501,7 @@ window.verifyFrameworkRefs = async function () {
 
 window.runRecommend = async function () {
   const papers = await listPapers();
-  const recs = recommendFromLibrary(papers, feedback);
+  const recs = await recommendFromLibrary(papers, feedback);
   setHtml('arxivOut', recs.map((r) => {
     if (r.external) return renderSearchResults([Object.assign({ reason: r.reason }, r.external)]);
     return `<div class="hit-card"><b>${esc(r.a.title)}</b> ↔ <b>${esc(r.b.title)}</b><p class="muted">${esc(r.reason)}</p></div>`;
