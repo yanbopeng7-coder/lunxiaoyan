@@ -130,14 +130,43 @@ function crossrefToItem(work) {
   };
 }
 
+function arxivIdQuery(q) {
+  const m = String(q || '').trim().match(/^(\d{4}\.\d{4,5})(?:v\d+)?$/);
+  return m ? m[1] : '';
+}
+
+function arxivCard(id, extra) {
+  const known = offlineDemo('attention bert gpt transformer', '', '').find((it) => it.id === id) || {};
+  return {
+    id,
+    title: (extra && extra.title) || known.title || ('arXiv ' + id),
+    authors: (extra && extra.authors) || known.authors || '',
+    summary: (extra && extra.summary) || known.summary || '打开 arXiv 页面查看摘要、PDF 和版本记录。',
+    published: (extra && extra.published) || known.published || '',
+    cat: known.cat || '',
+    pdf: 'https://arxiv.org/pdf/' + id,
+    abs: 'https://arxiv.org/abs/' + id,
+    github: (extra && extra.github) || known.github || '',
+  };
+}
+
 async function searchCrossref(q, { max = 8, year = '' } = {}) {
   const n = Math.min(Math.max(Number(max) || 8, 1), 20);
-  let url = 'https://api.crossref.org/works?query=' + encodeURIComponent(q) + '&rows=' + n;
+  const aid = arxivIdQuery(q);
+  // 编号检索不能拿 Crossref 做模糊匹配，否则会命中无关 DOI
+  if (aid) throw new Error('skip-id');
+  let url = 'https://api.crossref.org/works?query.title=' + encodeURIComponent(q) + '&rows=' + n;
   if (/^\d{4}$/.test(String(year || ''))) url += '&filter=from-pub-date:' + year + ',until-pub-date:' + year;
   const r = await fetchWithTimeout(url, 8000);
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const data = await r.json();
-  const items = (((data.message || {}).items) || []).map(crossrefToItem).filter((it) => it.title);
+  const toks = contentTokens(q);
+  const items = (((data.message || {}).items) || []).map(crossrefToItem).filter((it) => {
+    if (!it.title) return false;
+    if (!toks.length) return true;
+    const bag = String(it.title + ' ' + (it.summary || '')).toLowerCase();
+    return toks.some((t) => bag.indexOf(String(t).toLowerCase()) >= 0);
+  });
   if (!items.length) throw new Error('empty');
   return items;
 }
@@ -163,9 +192,10 @@ export async function searchArxiv(query, { max = 8, year = '', cat = '' } = {}) 
   try {
     const items = await searchCrossref(q, { max, year });
     return { ok: true, items, source: 'crossref' };
-  } catch (e) {
-    return { ok: true, offline: true, items: offlineDemo(q, year, cat), source: 'offline-demo' };
-  }
+  } catch (e) { /* 编号检索或公开接口都失败时，仍给出可打开的链接 */ }
+  const aid = arxivIdQuery(q);
+  if (aid) return { ok: true, items: [arxivCard(aid)], source: 'arxiv-link' };
+  return { ok: true, offline: true, items: offlineDemo(q, year, cat), source: 'offline-demo' };
 }
 
 function offlineDemo(q, year, cat) {
@@ -357,17 +387,23 @@ References
 
 export function renderSearchResults(items) {
   if (!items.length) return '<p class="muted">无结果</p>';
-  return items.map((it) => `
+  return items.map((it) => {
+    const arxivId = /^\d{4}\.\d{4,5}/.test(String(it.id || '')) ? String(it.id).replace(/v\d+$/, '') : '';
+    const arxivHref = (it.abs && /arxiv\.org/i.test(it.abs)) ? it.abs : (arxivId ? ('https://arxiv.org/abs/' + arxivId) : '');
+    const origHref = (!arxivHref && it.abs) ? it.abs : '';
+    return `
     <div class="hit-card" data-arxiv="${esc(it.id)}">
       <b>${esc(it.title)}</b>
       <div class="muted">${esc(it.authors || '')} · ${esc(it.published || '')} ${it.github ? '· <span class="tag-gold">GitHub</span>' : ''}</div>
-      <p>${esc(trimQuote(it.summary, 180))}</p>
+      <p>${esc(trimQuote(it.summary || it.title, 180))}</p>
       <p class="muted">${esc(it.reason || '')}</p>
       <button type="button" class="btn ghost btn-ingest" data-id="${esc(it.id)}">入库</button>
-      ${it.abs || /^\d{4}\.\d{4,5}/.test(String(it.id || '')) ? `<a class="btn ghost" href="${esc(it.abs || ('https://arxiv.org/abs/' + it.id))}" target="_blank" rel="noopener">arXiv</a>` : ''}
+      ${arxivHref ? `<a class="btn ghost" href="${esc(arxivHref)}" target="_blank" rel="noopener">arXiv</a>` : ''}
+      ${origHref ? `<a class="btn ghost" href="${esc(origHref)}" target="_blank" rel="noopener">原文</a>` : ''}
       ${it.pdf ? `<a class="btn ghost" href="${esc(it.pdf)}" target="_blank" rel="noopener">PDF</a>` : ''}
       ${it.github ? `<a class="btn ghost" href="${esc(it.github)}" target="_blank" rel="noopener">GitHub</a>` : ''}
       <button type="button" class="btn ghost btn-like" data-id="${esc(it.id)}">赞</button>
       <button type="button" class="btn ghost btn-dislike" data-id="${esc(it.id)}">踩</button>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }

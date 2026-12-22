@@ -5,7 +5,7 @@
 import { listPapers, ingestText, savePaper, loadDemoPair, findDuplicates } from './library.js';
 import { answerQuestion, comparePapers } from './rag.js';
 import { corpusToPapers, buildCitationGraph, generateSurvey, DEMO_CORPUS } from './graph.js';
-import { searchArxiv, filterQuality, recommendFromLibrary } from './retrieve.js?v=51';
+import { searchArxiv, filterQuality, recommendFromLibrary } from './retrieve.js?v=52';
 import { buildOutline, diagramFromIdea, toMermaid } from './writing.js';
 import { esc, uid, sleep, sourceBadge } from './core.js';
 
@@ -133,7 +133,9 @@ async function runTool(step, ctx, onThink) {
       }).join('');
       const liveText = res.offline
         ? '实时检索暂时不可用，下面是本地样例。'
-        : ((res.source === 'openalex' || res.source === 'crossref') ? '来自公开学术检索，可打开 arXiv / PDF / GitHub。' : '来自 arXiv 接口。');
+        : (res.source === 'arxiv-link'
+          ? '已给出可打开的 arXiv 与 PDF 链接。'
+          : ((res.source === 'openalex' || res.source === 'crossref') ? '来自公开学术检索，可打开原文、PDF 或 arXiv。' : '来自 arXiv 接口。'));
       return {
         ok: true,
         summary: `检索 ${items.length} 篇；本地推荐 ${recs.length} 条`,
