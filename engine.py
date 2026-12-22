@@ -134,18 +134,18 @@ DEMO_THESIS = """题目：基于深度学习的校园行人检测与轨迹分析
 """
 
 SYSTEM_PROMPTS = {
-    "chat": "你是论小研，面向本科生与研究生的科研论文写作助手。用中文写完整回答，不少于 400 字，分成问题、方法、实验、局限四段。必须使用用户题目里的对象，不要换成另一篇论文的任务。没有实验表的百分点不要编。不要空泛鼓励。",
-    "evaluate": "你是论文评审助手。只输出 JSON，字段必须是 score（0-100 的整数）、overlap（0-100 的整数，只表示表述规范提示，不是查重鉴定）、summary（一段总评）、strengths（字符串数组）、weaknesses（字符串数组）、suggestions（字符串数组）、dimensions（对象，键为分项名，值为分数）。依据文稿里的事实，文稿没有的实验数字不要编。",
-    "outline": "你是科研写作规划助手。按用户给出的主题写 5 章大纲和 3 个研究问题。每一章的 points 至少 80 个汉字，写清本章要回答的问题、要放的图表和不能写进本章的内容。题目里没有的任务不要写进方法：作物病害不要写行人跟踪，翻译或摘要任务不要写检测。研究问题写成完整问句。严禁编造论文题名、作者和会议。没有文献列表时，文献区写「待补充检索」。只输出 JSON，字段为 topic、chapters[{title,points}]、questions[{q}]。",
-    "coach": "你是论文写作导师。引导题、参考表述和改写都要紧扣学生的题目。参考表述不少于 150 字，包含问题现象、与基线的一处差异、准备用的指标。题目里没有的任务不要写进去。没有实验表就不要写具体百分点。不要打分。",
-    "polish": "你是学术中文润色编辑。分析语言、逻辑、学术表达，给 0-10 分，列出亮点、逻辑通顺度、优化方向与改写示例。JSON。",
-    "abstract": "你是学报编辑。按题目写中文摘要和英文摘要，每篇不少于 150 字，包含问题、方法、数据划分、要报告的指标和局限。数字只能来自用户文稿；文稿里没有的百分点不要编。再给 3 到 5 个关键词。",
-    "refs": "你是参考文献编辑，按 GB/T 7714—2025 顺序编码制整理条目，不要再用 GB/T 7714—2015。西文个人责任者姓仅首字母大写，名缩写为首字母且不加下点。预印本用 PP/OL，不要标成 EB/OL。标准只写标准编号和标准名称。纠正残缺字段并给出校验说明。",
-    "path": "你是研究生导师。根据专业、技能、兴趣与作业文本，给出短期（3个月）与中长期（1-2年）科研路径。",
-    "submit": "你是投稿顾问。对照期刊/学位规范与论文初稿，给出格式、内容侧重、结构优化建议。",
-    "reviewer": "你按指定审稿人风格写评审意见、修改建议与返修提问。",
-    "retrospect": "你对照多份历史评估/润色记录，总结进步点、遗留问题与后续优化优先级。",
-    "pipeline": "你对论文做快速全流程体检。只输出精炼中文报告，总分控制在 600 字内：综合分、3条优点、3条不足、大纲调整要点、润色要点、文献问题、下一步3条。不要长篇展开。",
+    "chat": "你是论小研，面向本科生与研究生的科研论文写作助手。用中文写完整回答，不少于 700 字，分成问题、方法、实验、局限四段，每段都要落到用户题目里的对象和材料。必须使用用户题目里的对象，不要换成另一篇论文的任务。没有实验表的百分点不要编。不要空泛鼓励，不要只给提纲。",
+    "evaluate": "你是论文评审助手。只输出 JSON，字段必须是 score（0-100 的整数）、overlap（0-100 的整数，只表示表述规范提示，不是查重鉴定）、summary（总评，不少于 220 字）、strengths（至少 4 条，每条不少于 50 字）、weaknesses（至少 4 条，每条不少于 50 字）、suggestions（至少 4 条，每条不少于 50 字）、dimensions（对象，键为分项名，值为分数）。strengths、weaknesses、suggestions 的每一项必须是字符串，不要写成对象。每条都要指出文稿里的依据或缺口。依据文稿里的事实，文稿没有的实验数字不要编。不要只写四字评语。",
+    "outline": "你是科研写作规划助手。按用户给出的主题写 5 章大纲和 3 个研究问题。每一章的 points 至少 140 个汉字，写清本章要回答的问题、要放的图表和不能写进本章的内容。题目里没有的任务不要写进方法：作物病害不要写行人跟踪，翻译或摘要任务不要写检测。研究问题写成完整问句。严禁编造论文题名、作者和会议。没有文献列表时，文献区写「待补充检索」。只输出 JSON，字段为 topic、chapters[{title,points}]、questions[{q}]。",
+    "coach": "你是论文写作导师。引导题、参考表述和改写都要紧扣学生的题目。参考表述不少于 280 字，包含问题现象、与基线的一处差异、准备用的指标，并写出可以接着改的句子。题目里没有的任务不要写进去。没有实验表就不要写具体百分点。不要打分。",
+    "polish": "你是学术中文润色编辑。分析语言、逻辑、学术表达，给 0-10 分，列出至少 4 条亮点、逻辑通顺度、至少 4 条优化方向，并给出不少于 180 字的改写示例。每条意见写成完整句子。JSON。",
+    "abstract": "你是学报编辑。按题目写中文摘要和英文摘要，每篇不少于 280 字，包含问题、方法、数据划分、要报告的指标和局限。数字只能来自用户文稿；文稿里没有的百分点不要编。再给 3 到 5 个关键词。",
+    "refs": "你是参考文献编辑，按 GB/T 7714—2025 顺序编码制整理条目，不要再用 GB/T 7714—2015。西文个人责任者姓仅首字母大写，名缩写为首字母且不加下点。预印本用 PP/OL，不要标成 EB/OL。标准只写标准编号和标准名称。纠正残缺字段，并逐条写出校验说明，不要只给整理后的列表。",
+    "path": "你是研究生导师。根据专业、技能、兴趣与作业文本，给出短期（3个月）与中长期（1-2年）科研路径。每一阶段写清要读的材料、要做的练习和验收标准，不要只列标题。",
+    "submit": "你是投稿顾问。对照期刊/学位规范与论文初稿，给出格式、内容侧重、结构优化建议。每条建议写清对应文稿位置和改法，不要只列条目名。",
+    "reviewer": "你按指定审稿人风格写评审意见、修改建议与返修提问。总评不少于 220 字，意见和建议都写成完整段落，并指出文稿依据。",
+    "retrospect": "你对照多份历史评估/润色记录，总结进步点、遗留问题与后续优化优先级。每一点写清依据哪一次记录，不要只给短标题。",
+    "pipeline": "你对论文做全流程体检，输出完整中文报告：综合分、至少 4 条优点、至少 4 条不足、大纲调整、润色要点、文献问题、下一步安排。每一部分写成完整句子，并紧扣这篇文稿。",
     "translate": "你是中英学术翻译。中文稿译成英文，英文稿译成中文。只输出译文，不要抄原文，不要加[1][2]编号，不要写说明。公式、指标符号和专名保持原样。",
 }
 SYSTEM_PROMPTS.update(EXTRA_PROMPTS)
@@ -158,7 +158,7 @@ def model_name(model_id):
     return u"智谱清言 4-Flash（最快，推荐）"
 
 
-def _clip(text, n=2200):
+def _clip(text, n=6000):
     text = text or ""
     if len(text) <= n:
         return text
@@ -185,7 +185,7 @@ def _translate_excerpt(text):
         if 0 < idx < 8000:
             raw = raw[idx:]
             break
-    return _clip(raw, 1200)
+    return _clip(raw, 3500)
 
 
 def _translate_instruction(text):
@@ -302,7 +302,7 @@ def _openai_chat(url, api_key, model, messages, extra_headers=None, extra_body=N
     if extra_body:
         payload.update(extra_body)
     # 不走系统代理，避免本机 Clash 把智谱请求拖慢
-    resp = requests.post(url, headers=headers, json=payload, timeout=60, proxies={"http": None, "https": None})
+    resp = requests.post(url, headers=headers, json=payload, timeout=120, proxies={"http": None, "https": None})
     resp.raise_for_status()
     data = resp.json()
     message = data["choices"][0]["message"]
@@ -356,10 +356,9 @@ def call_llm(model_id, system, user, history=None, max_tokens=None):
         extra = {"thinking": {"type": "disabled"}}
     elif spec["thinking"]:
         extra = {"enable_thinking": False}
-    # 短答任务少给 token，减轻尾部拖延；全流程也不要 2k
-    tok = max_tokens or 700
+    tok = max_tokens or 2400
     if max_tokens is None and model_id in ("glm-z1-flash", "glm-4.5-flash", "glm-4.7-flash"):
-        tok = 900
+        tok = 2800
     try:
         text = _openai_chat(
             provider["url"],
@@ -819,6 +818,10 @@ def _as_lines(value):
             lines.extend(_as_lines(item))
         return [x for x in lines if x]
     if isinstance(value, dict):
+        for key in ("description", "text", "content", "point", "detail", "reason", "item", "comment", u"内容", u"说明"):
+            item = value.get(key)
+            if isinstance(item, str) and item.strip():
+                return [item.strip()]
         lines = []
         for key, item in value.items():
             if isinstance(item, (dict, list)):
@@ -830,6 +833,20 @@ def _as_lines(value):
         return lines
     text = (u"%s" % value).strip()
     return [text] if text else []
+
+
+def _evaluate_thin(parsed):
+    summary = parsed.get("summary") or u""
+    items = []
+    for key in ("strengths", "weaknesses", "suggestions"):
+        items.extend(parsed.get(key) or [])
+    if len(summary) < 180:
+        return True
+    if len(items) < 9:
+        return True
+    if items and (sum(len(x) for x in items) / float(len(items))) < 36:
+        return True
+    return False
 
 
 def _pick(parsed, names):
@@ -919,31 +936,31 @@ def run_module(action, payload):
             % (
                 extra.get("scene") or "writing",
                 extra.get("question") or text,
-                (u"\n已上传论文《%s》，回答必须紧扣正文：\n%s" % (filename, _clip(text, 2200))) if text else u"",
+                (u"\n已上传论文《%s》，回答必须紧扣正文：\n%s" % (filename, _clip(text, 6000))) if text else u"",
             )
         ),
-        "evaluate": u"文件名：%s\n请评估（简洁）：\n%s" % (filename, _clip(text, 2800)),
-        "outline": u"主题：%s\n文稿：\n%s" % (extra.get("topic") or _guess_topic(text, filename), _clip(text, 2200)),
+        "evaluate": u"文件名：%s\n请完整评估，总评和每条意见都要写具体：\n%s" % (filename, _clip(text, 6000)),
+        "outline": u"主题：%s\n文稿：\n%s" % (extra.get("topic") or _guess_topic(text, filename), _clip(text, 6000)),
         "coach": u"章节：%s\n学生作答：%s\n文稿摘录：%s"
-        % (extra.get("chapter") or "", extra.get("answer") or "", _clip(text, 1500)),
-        "polish": u"文件：%s\n%s" % (filename, _clip(text, 2800)),
-        "abstract": u"要求：%s\n正文：\n%s" % (extra.get("requirement") or u"本科毕业论文摘要", _clip(text, 2800)),
-        "refs": u"标准：%s\n条目：\n%s" % (extra.get("standard") or u"GB/T 7714—2025 顺序编码制", _clip(text, 2500)),
+        % (extra.get("chapter") or "", extra.get("answer") or "", _clip(text, 4000)),
+        "polish": u"文件：%s\n%s" % (filename, _clip(text, 6000)),
+        "abstract": u"要求：%s\n正文：\n%s" % (extra.get("requirement") or u"本科毕业论文摘要", _clip(text, 6000)),
+        "refs": u"标准：%s\n条目：\n%s" % (extra.get("standard") or u"GB/T 7714—2025 顺序编码制", _clip(text, 5000)),
         "path": u"专业：%s\n技能：%s\n兴趣：%s\n作业：\n%s"
-        % (extra.get("major"), extra.get("skills"), extra.get("interest"), _clip(text, 1500)),
-        "submit": u"规范：\n%s\n论文：\n%s" % (_clip(extra.get("guide") or "", 1500), _clip(text, 2500)),
-        "reviewer": u"风格：%s\n论文：\n%s" % (extra.get("style") or "gentle", _clip(text, 2800)),
-        "retrospect": u"历史记录：\n%s" % json.dumps(extra.get("records") or [], ensure_ascii=False)[:2500],
-        "pipeline": u"快速全流程短报告。文件：%s\n正文摘录：\n%s" % (filename, _clip(text, 2200)),
+        % (extra.get("major"), extra.get("skills"), extra.get("interest"), _clip(text, 4000)),
+        "submit": u"规范：\n%s\n论文：\n%s" % (_clip(extra.get("guide") or "", 3000), _clip(text, 6000)),
+        "reviewer": u"风格：%s\n论文：\n%s" % (extra.get("style") or "gentle", _clip(text, 6000)),
+        "retrospect": u"历史记录：\n%s" % json.dumps(extra.get("records") or [], ensure_ascii=False)[:5000],
+        "pipeline": u"全流程体检报告。文件：%s\n正文：\n%s" % (filename, _clip(text, 6000)),
         "translate": u"%s\n\n待译段落：\n%s"
         % (
             extra.get("note") or _translate_instruction(text),
             _translate_excerpt(text),
         ),
         "venue": u"根据这篇论文推荐期刊或会议，说明适合原因和投稿前要补的内容。不要向用户索要正文。\n文件：%s\n论文：\n%s"
-        % (filename, _clip(text, 2200)),
+        % (filename, _clip(text, 6000)),
         "ppt": u"根据这篇论文写约12页答辩PPT大纲和40秒开场讲稿。每页对应论文中的题目、方法或实验。不要复述任务说明。\n文件：%s\n论文：\n%s"
-        % (filename, _clip(text, 2200)),
+        % (filename, _clip(text, 6000)),
     }
     sys_p = SYSTEM_PROMPTS.get(action) or SYSTEM_PROMPTS["chat"]
     user = user_map.get(action) or (
@@ -960,7 +977,7 @@ def run_module(action, payload):
         sys_p,
         user,
         history if action == "chat" else None,
-        1600 if action == "translate" else None,
+        2800 if action == "translate" else None,
     )
     if action == "translate" and llm_text and not demo and _translation_missed(text, llm_text):
         again, again_demo = call_llm(
@@ -969,7 +986,7 @@ def run_module(action, payload):
             u"上一次没有翻译，只是复述了原文。%s\n\n待译段落：\n%s"
             % (_translate_instruction(text), _translate_excerpt(text)),
             None,
-            1600,
+            2800,
         )
         if again and not again_demo:
             llm_text = again
@@ -1040,6 +1057,45 @@ def run_module(action, payload):
                 parsed["sections"].extend([{u"title": c["title"], u"p": c["points"]} for c in info["chapters"]])
         if action == "evaluate":
             _normalize_evaluate(parsed)
+            if _evaluate_thin(parsed):
+                again, again_demo = call_llm(
+                    model_id,
+                    sys_p,
+                    u"上一次评估太短。请保持 score 和 overlap 不变，重写完整 JSON。summary 不少于 220 字。strengths、weaknesses、suggestions 各至少 4 条，每条不少于 50 字，并且必须是字符串。\n文件名：%s\n文稿：\n%s\n上一次结果：\n%s"
+                    % (
+                        filename,
+                        _clip(text, 6000),
+                        json.dumps(
+                            {
+                                "score": parsed.get("score"),
+                                "overlap": parsed.get("overlap"),
+                                "summary": parsed.get("summary"),
+                                "strengths": parsed.get("strengths"),
+                                "weaknesses": parsed.get("weaknesses"),
+                                "suggestions": parsed.get("suggestions"),
+                                "dimensions": parsed.get("dimensions"),
+                            },
+                            ensure_ascii=False,
+                        ),
+                    ),
+                )
+                if again and not again_demo:
+                    again_parsed = _try_json(again)
+                    if again_parsed and isinstance(again_parsed, dict):
+                        again_parsed["demo"] = False
+                        again_parsed["model"] = model_name(model_id)
+                        again_parsed["raw"] = again
+                        _normalize_evaluate(again_parsed)
+                        if (not _evaluate_thin(again_parsed)) or len(again_parsed.get("summary") or u"") > len(parsed.get("summary") or u""):
+                            parsed = again_parsed
+            if _evaluate_thin(parsed):
+                detail, detail_demo = call_llm(
+                    model_id,
+                    u"你是论文评审助手。根据文稿写详细评阅，不少于 700 字，分成总评、优点、不足、修改建议四部分。每部分都要引用文稿里的对象和材料。文稿没有的实验数字不要编。",
+                    u"文件名：%s\n文稿：\n%s" % (filename, _clip(text, 6000)),
+                )
+                if detail and not detail_demo:
+                    parsed["sections"] = list(parsed.get("sections") or []) + [{u"title": u"详细评阅", u"pre": detail}]
         if action == "chat":
             reply = parsed.get("reply") or u""
             if len(reply) < 180:
@@ -1055,10 +1111,30 @@ def run_module(action, payload):
     topic = extra.get("topic") or _guess_topic(text, filename)
     if action == "chat":
         packed["reply"] = llm_text
+        if len(llm_text) < 700:
+            again, again_demo = call_llm(
+                model_id,
+                sys_p,
+                user + u"\n上一次回答太短。请重写完整回答，不少于 700 字，分成问题、方法、实验、局限四段。\n上一次回答：\n" + llm_text,
+                history if action == "chat" else None,
+            )
+            if again and not again_demo and len(again) > len(llm_text):
+                packed["reply"] = again
+                llm_text = again
         if len(llm_text) < 180:
             packed["reply"] = (llm_text + u"\n\n" + demo_chat(extra.get("scene") or "writing", extra.get("question") or text, model_id, topic, text)["reply"]).strip()
     else:
         packed["sections"] = [{u"title": u"模型输出", u"pre": llm_text}]
+        if action != "translate" and len(llm_text) < 500:
+            again, again_demo = call_llm(
+                model_id,
+                sys_p,
+                user + u"\n上一次回答太短。请重写完整结果，展开成可直接使用的段落和条目，不要只给提纲。\n上一次回答：\n" + llm_text,
+            )
+            if again and not again_demo and len(again) > len(llm_text):
+                packed["llm_text"] = again
+                packed["sections"] = [{u"title": u"模型输出", u"pre": again}]
+                llm_text = again
         if action == "outline" and len(llm_text) < 220:
             info = demo_outline(topic, text, model_id)
             packed["sections"].append({u"title": u"离线推断", u"p": u"模型回复过短。下面按「%s」展开。" % topic})

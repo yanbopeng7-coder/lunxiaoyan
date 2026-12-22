@@ -139,7 +139,7 @@
     var body = {
       model: spec.api,
       temperature: 0.4,
-      max_tokens: 900,
+      max_tokens: 2400,
       messages: [
         { role: "system", content: "你是论小研，面向本科生与研究生的科研论文写作助手。用中文给出可执行的结果，紧扣用户原文，不要空泛套话。" },
         { role: "user", content: liveAsk(action, extra, text, filename) }
