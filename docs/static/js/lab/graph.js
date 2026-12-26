@@ -28,7 +28,7 @@ export function corpusToPapers(list = DEMO_CORPUS) {
   return list.map((item, i) => {
     const refLines = (item.refs || []).map((t, j) => `[${j + 1}] ${t}.`).join('\n');
     const raw = `Title: ${item.title}
-Authors: Demo Corpus
+Authors: 演示语料
 arXiv: ${item.arxiv || ''}
 Abstract: ${item.abstract || ''}
 
@@ -176,7 +176,7 @@ export function generateSurvey(graph, papers) {
   const { open, closed } = mineFutureWork(graph, papers);
   let md = `## 领域短综述（基于 ${papers.length} 篇局域引用图）\n\n`;
   md += `本图谱共 **${graph.nodes.length}** 个节点、**${graph.edges.length}** 条引用边。`;
-  md += `按 PageRank，基石论文为：${graph.cornerstone.map((id) => {
+  md += `按基石排序，基石论文为：${graph.cornerstone.map((id) => {
     const n = graph.nodes.find((x) => x.id === id);
     return n ? `《${n.title}》` : id;
   }).join('、')}。\n\n`;
@@ -184,7 +184,7 @@ export function generateSurvey(graph, papers) {
   const byId = Object.fromEntries(papers.map((p) => [p.id, p]));
   top.forEach((n, i) => {
     const p = byId[n.id] || {};
-    md += `${i + 1}. (${n.year || '?'}) ${n.title} — PageRank ${n.score.toFixed(4)}，入度 ${n.inDeg}，出度 ${n.outDeg}。${trimQuote(p.abstract || '', 180)}\n`;
+    md += `${i + 1}. (${n.year || '?'}) ${n.title} — 基石分 ${n.score.toFixed(4)}，入度 ${n.inDeg}，出度 ${n.outDeg}。${trimQuote(p.abstract || '', 180)}\n`;
   });
   md += `\n### 基石论文在写什么\n`;
   graph.cornerstone.forEach((id) => {
@@ -192,7 +192,7 @@ export function generateSurvey(graph, papers) {
     if (!p) return;
     md += `- 《${p.title}》：${trimQuote(p.abstract || p.text || '', 260)}\n`;
   });
-  md += `\n### Future Work 挖掘\n`;
+  md += `\n### 未来工作挖掘\n`;
   md += `- 仍具探索价值（未被后续节点明显覆盖）：**${open.length}** 条\n`;
   open.slice(0, 5).forEach((i) => {
     md += `  - 《${i.title}》(${i.year})：${i.text}\n`;
@@ -230,5 +230,5 @@ export function renderGraphSvg(graph, { width = 720, height = 420 } = {}) {
   return `<svg class="graph-svg" viewBox="0 0 ${width} ${height}" width="100%" height="${height}">
     ${lines}${circles}
   </svg>
-  <p class="muted">金色=基石节点（PageRank 高），灰色=边缘衍生；边=参考文献匹配。</p>`;
+  <p class="muted">金色=基石节点（排序靠前），灰色=边缘衍生；边=参考文献匹配。</p>`;
 }

@@ -347,7 +347,7 @@ export function renderReader(paper) {
     `<div class="ref-item" id="ref-${r.id}" data-ref="${r.id}"><b>[${r.id}]</b> ${esc(r.text)}</div>`
   ).join('') || '<div class="muted">无参考文献条目</div>';
 
-  const hint = `<p class="muted reader-hint">${sourceBadge('offline')} 左右同行对应，共 ${paras.length} 段。当前中文是本地译文，模型没连上也能读。${pending ? `其中 ${pending} 段词表盖不住，仍标「待译」。` : ''}连上模型后点「模型补全中文」会换成更通顺的译文。</p>`;
+  const hint = `<p class="muted reader-hint">${sourceBadge('offline')} 左右同行对应，共 ${paras.length} 段。当前中文是本地译文，模型没连上也能读。${pending ? `其中 ${pending} 段词表盖不住，仍标「待译」。` : ''}点「模型补全中文」会用当前所选模型把待译段落全部补完。</p>`;
 
   return {
     paras,
@@ -360,7 +360,7 @@ export function renderReader(paper) {
           <div class="reader-col-heads"><span>原文</span><span>中文对照</span></div>
           <div class="reader-scroll" id="scrollPair">${rows}</div>
         </div>
-        <aside class="reader-refs"><h4>References</h4><div id="refList">${refs}</div></aside>
+        <aside class="reader-refs"><h4>参考文献</h4><div id="refList">${refs}</div></aside>
       </div>`,
   };
 }
@@ -427,37 +427,88 @@ export function hoverTranslateSnippet(text) {
   return translateAcademic(trimQuote(text, 280));
 }
 
-/** 用后端/隧道模型把待译段落补成通顺中文；失败则保持现状 */
-export async function fillPendingWithModel(paras, apiRun) {
-  const pending = paras.filter((p) => String(p.zh || '').startsWith('〔待译〕') || latinRatio(p.zh) > 0.5);
-  if (!pending.length) return { paras, usedModel: false };
-  const batch = pending.slice(0, 8);
-  const prompt = batch.map((p, i) => `[${i + 1}]\n${p.en}`).join('\n\n');
-  try {
-    const data = await apiRun({
-      action: 'translate',
-      text: prompt,
-      filename: 'reader-align.txt',
-      extra: {
-        direction: 'en2zh',
-        note: '学术中英对照：逐段翻译为通顺中文；保留 BLEU、GPU、Adam、公式与专有名词英文；不要中英混杂插词；按 [1][2]… 编号输出，每段只要译文。',
-      },
-    });
-    const offline = !data || data.demo || data.mode === 'offline' || data.mode === 'demo' || data.mode === 'pages';
-    const raw = String(data.llm_text || data.reply || '');
-    if (offline || !raw.trim()) return { paras, usedModel: false };
-    const parts = raw.split(/\[\d+\]\s*/).map((s) => s.trim()).filter(Boolean);
-    let used = false;
-    batch.forEach((p, i) => {
-      if (parts[i] && latinRatio(parts[i]) < 0.55) {
-        p.zh = parts[i];
-        used = true;
-      }
-    });
-    return { paras, usedModel: used };
-  } catch (e) {
-    return { paras, usedModel: false };
+function needsFill(p) {
+  if (p && p.modelFilled) return false;
+  const zh = String((p && p.zh) || '');
+  if (/〔待译〕/.test(zh)) return true;
+  if (/(?:[A-Za-z][A-Za-z'\-]*\s+){5,}[A-Za-z]/.test(zh)) return true;
+  const cjk = (zh.match(/[\u4e00-\u9fff]/g) || []).length;
+  return latinRatio(zh) > 0.5 && cjk < 12;
+}
+
+function parseNumbered(raw) {
+  const text = String(raw || '').trim();
+  const map = {};
+  const re = /【段(\d+)】\s*([\s\S]*?)(?=\n\s*【段\d+】|$)/g;
+  let m;
+  while ((m = re.exec(text))) map[Number(m[1])] = String(m[2] || '').trim();
+  if (Object.keys(map).length) return map;
+  const fallback = /\[(\d+)\]\s*([\s\S]*?)(?=\n\s*\[\d+\]|$)/g;
+  while ((m = fallback.exec(text))) map[Number(m[1])] = String(m[2] || '').trim();
+  return map;
+}
+
+function acceptZh(s, src) {
+  const t = String(s || '').trim();
+  if (!t || /原文已截断/.test(t)) return false;
+  const cjk = (t.match(/[\u4e00-\u9fff]/g) || []).length;
+  if (cjk >= 6 || latinRatio(t) < 0.55) return true;
+  return /^References?\b/i.test(String(src || '')) && t.length > 20 && t !== String(src || '').trim();
+}
+
+function nextBatch(pending) {
+  const batch = [];
+  let size = 0;
+  for (const p of pending) {
+    const add = String(p.en || '').length + 8;
+    if (batch.length && (batch.length >= 4 || size + add > 2800)) break;
+    batch.push(p);
+    size += add;
   }
+  return batch;
+}
+
+/** 用当前所选模型把待译段落分批补成通顺中文；失败则保持现状 */
+export async function fillPendingWithModel(paras, apiRun, onProgress) {
+  let used = false;
+  let guard = 0;
+  while (guard++ < 60) {
+    const pending = paras.filter(needsFill);
+    if (!pending.length) break;
+    const batch = nextBatch(pending);
+    if (!batch.length) break;
+    if (onProgress) onProgress({ left: pending.length, batch: batch.length, total: paras.length });
+    const prompt = batch.map((p, i) => `【段${i + 1}】\n${p.en}`).join('\n\n');
+    try {
+      const data = await apiRun({
+        action: 'translate',
+        text: prompt,
+        filename: 'reader-align.txt',
+        extra: {
+          direction: 'en2zh',
+          note: '学术中英对照：逐段翻译为通顺中文；保留 BLEU、GPU、Adam、公式与专有名词英文；不要中英混杂插词；按 【段1】【段2】… 编号输出，每段只要译文。参考文献可保留作者英文名，但要把可译的题名和说明译成中文。',
+        },
+      });
+      const offline = !data || data.demo || data.mode === 'offline' || data.mode === 'demo' || data.mode === 'pages';
+      const raw = String((data && (data.llm_text || data.reply)) || '');
+      if (offline || !raw.trim()) break;
+      const numbered = parseNumbered(raw);
+      let filledThis = 0;
+      batch.forEach((p, i) => {
+        const zh = numbered[i + 1] || '';
+        if (acceptZh(zh, p.en)) {
+          p.zh = zh;
+          p.modelFilled = true;
+          used = true;
+          filledThis += 1;
+        }
+      });
+      if (!filledThis) break;
+    } catch (e) {
+      break;
+    }
+  }
+  return { paras, usedModel: used, left: paras.filter(needsFill).length };
 }
 
 /** 刷新成对行（模型补全后整表重绘，避免左右错位） */

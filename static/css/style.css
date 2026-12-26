@@ -139,6 +139,10 @@ select, input[type="text"], input[type="password"], textarea, .field {
 [data-theme="dark"] .bubble.bot { background: #0f172a; }
 .report h4 { margin: 14px 0 6px; }
 .report ul { margin: 0; padding-left: 18px; line-height: 1.75; }
+.report p { margin: 0 0 10px; line-height: 1.75; }
+.thinkbox { background: #f8fafc; border-radius: 10px; padding: 10px 12px; margin: 8px 0 14px; color: #475569; white-space: pre-wrap; line-height: 1.7; }
+.thinkbox b { display: block; margin-bottom: 6px; color: #1e3a8a; }
+[data-theme="dark"] .thinkbox { background: #0f172a; color: #cbd5e1; }
 .pre { white-space: pre-wrap; background: #f8fafc; border-radius: 10px; padding: 12px; }
 [data-theme="dark"] .pre { background: #0f172a; }
 .toast {

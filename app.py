@@ -7,7 +7,7 @@ import os
 import time
 import uuid
 
-from flask import Flask, Response, jsonify, render_template, request, send_from_directory
+from flask import Flask, Response, jsonify, render_template, request, send_from_directory, stream_with_context
 from werkzeug.utils import secure_filename
 
 try:
@@ -17,7 +17,7 @@ try:
 except Exception:
     pass
 
-from engine import DEMO_THESIS, health_status, parse_bytes, run_module
+from engine import DEMO_THESIS, health_status, iter_chat_stream, iter_evaluate_stream, parse_bytes, run_module
 
 
 def ensure_demo_docx():
@@ -235,26 +235,76 @@ def api_run():
     return _json(result)
 
 
+@app.route("/api/chat-stream", methods=["POST"])
+def api_chat_stream():
+    body = request.get_json(silent=True) or {}
+
+    def generate():
+        mode = ""
+        try:
+            for kind, piece in iter_chat_stream(body):
+                if not piece:
+                    continue
+                if kind != mode:
+                    mode = kind
+                    yield u"\n【思考】\n" if kind == "think" else u"\n【回答】\n"
+                yield piece
+        except Exception as e:
+            try:
+                with open(os.path.join(os.path.dirname(__file__), "data", "llm_error.log"), "a", encoding="utf-8") as f:
+                    f.write("chat-stream | %s | %s\n" % (type(e).__name__, e))
+            except Exception:
+                pass
+
+    return Response(stream_with_context(generate()), mimetype="text/plain; charset=utf-8")
+
+
+@app.route("/api/evaluate-stream", methods=["POST"])
+def api_evaluate_stream():
+    body = request.get_json(silent=True) or {}
+
+    def generate():
+        mode = ""
+        try:
+            for kind, piece in iter_evaluate_stream(body):
+                if not piece:
+                    continue
+                if kind != mode:
+                    mode = kind
+                    yield u"\n【思考】\n" if kind == "think" else u"\n【回答】\n"
+                yield piece
+        except Exception as e:
+            try:
+                with open(os.path.join(os.path.dirname(__file__), "data", "llm_error.log"), "a", encoding="utf-8") as f:
+                    f.write("evaluate-stream | %s | %s\n" % (type(e).__name__, e))
+            except Exception:
+                pass
+
+    return Response(stream_with_context(generate()), mimetype="text/plain; charset=utf-8")
+
+
 @app.route("/api/llm", methods=["POST"])
 def api_llm():
     """OpenAI 兼容代理：给 GitHub Pages 绕过智谱 CORS，密钥只用服务端 .env。"""
     import requests as _req
 
     body = request.get_json(silent=True) or {}
-    key = (
-        os.environ.get("ZHIPU_API_KEY")
-        or (request.headers.get("Authorization") or "").replace("Bearer", "").strip()
-    )
-    if not key:
-        return _json({"error": {"message": "missing api key"}}, 401)
-    model = body.get("model") or "glm-4-flash"
-    # 硅基 / Groq 也可按 model 前缀分流；默认智谱
+    model = body.get("model") or "deepseek-flash"
+    header_key = (request.headers.get("Authorization") or "").replace("Bearer", "").strip()
+    # 按模型分流到对应厂商，密钥只用服务端环境变量
     url = "https://open.bigmodel.cn/api/paas/v4/chat/completions"
+    key = os.environ.get("ZHIPU_API_KEY") or header_key
     groq_key = os.environ.get("GROQ_API_KEY")
-    if str(model).startswith("openai/") or str(model).startswith("qwen/"):
+    deepseek_key = os.environ.get("DEEPSEEK_API_KEY")
+    if str(model).startswith("deepseek"):
+        url = "https://api.deepseek.com/chat/completions"
+        key = deepseek_key or header_key
+    elif str(model).startswith("openai/") or str(model).startswith("qwen/"):
         if groq_key:
             url = "https://api.groq.com/openai/v1/chat/completions"
             key = groq_key
+    if not key:
+        return _json({"error": {"message": "missing api key"}}, 401)
     try:
         upstream = _req.post(
             url,

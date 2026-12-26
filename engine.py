@@ -2,6 +2,7 @@
 """论小研：文档解析、国内大模型接入与演示回退。"""
 from __future__ import print_function
 
+import datetime
 import hashlib
 import json
 import os
@@ -12,8 +13,13 @@ import requests
 
 from extras import EXTRA_PROMPTS, extra_demos
 
+# 复用连接，避免每次对话都重新握手。
+_http = requests.Session()
+_http.trust_env = False
+
 # 智谱密钥只调智谱。两个通义千问走硅基流动，要另一把密钥。
 FREE_MODELS = {
+    "deepseek-flash": {"api": "deepseek-flash", "thinking": True, "provider": "deepseek"},
     "glm-4-flash": {"api": "glm-4-flash", "thinking": False, "provider": "zhipu"},
     "glm-4-flash-250414": {"api": "glm-4-flash-250414", "thinking": False, "provider": "zhipu"},
     "glm-4.7-flash": {"api": "glm-4.7-flash", "thinking": True, "provider": "zhipu"},
@@ -26,6 +32,10 @@ FREE_MODELS = {
 }
 
 PROVIDERS = {
+    "deepseek": {
+        "url": "https://api.deepseek.com/chat/completions",
+        "env": "DEEPSEEK_API_KEY",
+    },
     "zhipu": {
         "url": "https://open.bigmodel.cn/api/paas/v4/chat/completions",
         "env": "ZHIPU_API_KEY",
@@ -42,9 +52,16 @@ PROVIDERS = {
 
 MODELS = [
     {
+        "id": "deepseek-flash",
+        "name": "DeepSeek V4.1 Flash",
+        "tag": "最快，推荐",
+        "vendor": "DeepSeek",
+        "desc": "当前 Flash 版本，适合对话、评估和长回答",
+    },
+    {
         "id": "glm-4-flash",
         "name": "智谱清言 4-Flash",
-        "tag": "最快，推荐",
+        "tag": "备用",
         "vendor": "智谱 AI",
         "desc": "短回复快，适合对话和改写",
     },
@@ -134,8 +151,8 @@ DEMO_THESIS = """题目：基于深度学习的校园行人检测与轨迹分析
 """
 
 SYSTEM_PROMPTS = {
-    "chat": "你是论小研，面向本科生与研究生的科研论文写作助手。用中文写完整回答，不少于 700 字，分成问题、方法、实验、局限四段，每段都要落到用户题目里的对象和材料。必须使用用户题目里的对象，不要换成另一篇论文的任务。没有实验表的百分点不要编。不要空泛鼓励，不要只给提纲。",
-    "evaluate": "你是论文评审助手。只输出 JSON，字段必须是 score（0-100 的整数）、overlap（0-100 的整数，只表示表述规范提示，不是查重鉴定）、summary（总评，不少于 220 字）、strengths（至少 4 条，每条不少于 50 字）、weaknesses（至少 4 条，每条不少于 50 字）、suggestions（至少 4 条，每条不少于 50 字）、dimensions（对象，键为分项名，值为分数）。strengths、weaknesses、suggestions 的每一项必须是字符串，不要写成对象。每条都要指出文稿里的依据或缺口。依据文稿里的事实，文稿没有的实验数字不要编。不要只写四字评语。",
+    "chat": "你是论小研，面向本科生和研究生的科研论文助手。先看清用户这一句在问什么，再直接回答。问候、身份、计算、日期这类短问题立刻作答，不要先写一段思考。只有问题明确指向已上传文稿时才结合文稿。文稿没有的实验数字不要编。回答用中文。问题需要展开时把理由和做法写清楚；问题本身很简单时用一两句话回答。",
+    "evaluate": "你是论文评审。先完整阅读文稿并思考，再写出完整评阅。评阅按选题、结构、方法、实验、写作分别展开，每一部分用单独的小标题，小标题单独成行，段与段之间空一行。每一部分写出文中依据、存在的问题和可执行的修改意见，不要只给结论或短评。文稿没有的实验数字不要编。",
     "outline": "你是科研写作规划助手。按用户给出的主题写 5 章大纲和 3 个研究问题。每一章的 points 至少 140 个汉字，写清本章要回答的问题、要放的图表和不能写进本章的内容。题目里没有的任务不要写进方法：作物病害不要写行人跟踪，翻译或摘要任务不要写检测。研究问题写成完整问句。严禁编造论文题名、作者和会议。没有文献列表时，文献区写「待补充检索」。只输出 JSON，字段为 topic、chapters[{title,points}]、questions[{q}]。",
     "coach": "你是论文写作导师。引导题、参考表述和改写都要紧扣学生的题目。参考表述不少于 280 字，包含问题现象、与基线的一处差异、准备用的指标，并写出可以接着改的句子。题目里没有的任务不要写进去。没有实验表就不要写具体百分点。不要打分。",
     "polish": "你是学术中文润色编辑。分析语言、逻辑、学术表达，给 0-10 分，列出至少 4 条亮点、逻辑通顺度、至少 4 条优化方向，并给出不少于 180 字的改写示例。每条意见写成完整句子。JSON。",
@@ -276,7 +293,7 @@ def health_status():
         "message": u"服务启动成功、模型加载正常",
         "demo": not online,
         "providers": status,
-        "default_model": "glm-4-flash",
+        "default_model": "deepseek-flash",
         "models": MODELS,
     }
 
@@ -302,7 +319,7 @@ def _openai_chat(url, api_key, model, messages, extra_headers=None, extra_body=N
     if extra_body:
         payload.update(extra_body)
     # 不走系统代理，避免本机 Clash 把智谱请求拖慢
-    resp = requests.post(url, headers=headers, json=payload, timeout=120, proxies={"http": None, "https": None})
+    resp = _http.post(url, headers=headers, json=payload, timeout=180)
     resp.raise_for_status()
     data = resp.json()
     message = data["choices"][0]["message"]
@@ -341,41 +358,197 @@ def call_llm(model_id, system, user, history=None, max_tokens=None):
     if history:
         for h in history[-8:]:
             role = h.get("role") or "user"
+            if role == "bot":
+                role = "assistant"
             if role not in ("user", "assistant"):
                 continue
-            messages.append({"role": role, "content": h.get("content") or ""})
+            content = h.get("content") or ""
+            if role == "assistant":
+                content = _chat_history_text(content)
+            if not content:
+                continue
+            messages.append({"role": role, "content": content})
     messages.append({"role": "user", "content": user})
 
-    spec = FREE_MODELS.get(model_id) or FREE_MODELS["glm-4-flash"]
-    provider = PROVIDERS[spec["provider"]]
-    key = os.environ.get(provider["env"])
-    if not key:
-        return None, True
-    extra = None
-    if spec["thinking"] and spec["provider"] == "zhipu":
-        extra = {"thinking": {"type": "disabled"}}
-    elif spec["thinking"]:
-        extra = {"enable_thinking": False}
-    tok = max_tokens or 2400
-    if max_tokens is None and model_id in ("glm-z1-flash", "glm-4.5-flash", "glm-4.7-flash"):
-        tok = 2800
-    try:
-        text = _openai_chat(
-            provider["url"],
-            key,
-            spec["api"],
-            messages,
-            extra_body=extra,
-            max_tokens=tok,
-        )
-        return text, False
-    except Exception as e:
+    chain = [model_id or "deepseek-flash"]
+    for backup in ("deepseek-flash", "glm-4-flash", "glm-4-flash-250414"):
+        if backup not in chain:
+            chain.append(backup)
+    tok = max_tokens or 8000
+    last_error = None
+    for current in chain:
+        spec = FREE_MODELS.get(current) or FREE_MODELS["deepseek-flash"]
+        provider = PROVIDERS[spec["provider"]]
+        key = os.environ.get(provider["env"])
+        if not key:
+            continue
+        extra = None
+        if spec["provider"] == "deepseek":
+            extra = {"thinking": {"type": "disabled"}}
+        elif spec["thinking"] and spec["provider"] == "zhipu":
+            extra = {"thinking": {"type": "disabled"}}
+        elif spec["thinking"]:
+            extra = {"enable_thinking": False}
         try:
-            with open(os.path.join(os.path.dirname(__file__), "data", "llm_error.log"), "a", encoding="utf-8") as f:
-                f.write("%s | %s | %s\n" % (model_id, type(e).__name__, e))
-        except Exception:
-            pass
+            text = _openai_chat(
+                provider["url"],
+                key,
+                spec["api"],
+                messages,
+                extra_body=extra,
+                max_tokens=tok,
+            )
+            if text:
+                return text, False
+        except Exception as e:
+            last_error = e
+            try:
+                with open(os.path.join(os.path.dirname(__file__), "data", "llm_error.log"), "a", encoding="utf-8") as f:
+                    f.write("%s | %s | %s\n" % (current, type(e).__name__, e))
+            except Exception:
+                pass
+    if last_error is None:
         return None, True
+    return None, True
+
+
+def _chat_history_text(content):
+    text = content or ""
+    if u"【回答】" in text:
+        text = text.split(u"【回答】", 1)[1]
+    elif u"【思考】" in text:
+        text = ""
+    return _strip_think(text).strip()
+
+
+def _chat_user_text(extra, text, filename):
+    question = (extra.get("question") or "").strip()
+    paper = text or ""
+    # 有的调用会把问题本身再塞进 text，这种不能当成上传论文。
+    if paper and question and paper.strip() == question:
+        paper = ""
+    now = datetime.datetime.now()
+    weeks = u"一二三四五六日"
+    parts = [
+        u"当前时间：%s 星期%s" % (now.strftime("%Y-%m-%d %H:%M"), weeks[now.weekday()]),
+        u"用户问题：%s" % (question or paper or u""),
+    ]
+    if paper:
+        parts.append(
+            u"用户上传了文稿《%s》。只有当前问题与这篇文稿有关时才使用下面正文：\n%s"
+            % (filename or u"文稿", _clip(paper, 24000))
+        )
+    return u"\n".join(parts)
+
+
+def iter_chat_stream(payload):
+    model_id = payload.get("model") or "deepseek-flash"
+    text = payload.get("text") or ""
+    filename = payload.get("filename") or ""
+    extra = payload.get("extra") or {}
+    history = payload.get("history") or []
+    user = _chat_user_text(extra, text, filename)
+    messages = [{"role": "system", "content": extra.get("system") or SYSTEM_PROMPTS["chat"]}]
+    for h in history[-8:]:
+        role = h.get("role") or "user"
+        if role == "bot":
+            role = "assistant"
+        if role not in ("user", "assistant"):
+            continue
+        content = h.get("content") or ""
+        if role == "assistant":
+            content = _chat_history_text(content)
+        if not content:
+            continue
+        messages.append({"role": role, "content": content})
+    messages.append({"role": "user", "content": user})
+
+    chain = [model_id or "deepseek-flash"]
+    for backup in ("deepseek-flash", "glm-4-flash", "glm-4-flash-250414"):
+        if backup not in chain:
+            chain.append(backup)
+    resp = None
+    spec = None
+    for current in chain:
+        spec = FREE_MODELS.get(current) or FREE_MODELS["deepseek-flash"]
+        provider = PROVIDERS[spec["provider"]]
+        key = os.environ.get(provider["env"])
+        if not key:
+            continue
+        # 对话默认直接回答。只有评估或调用方明确要求时才打开长思考。
+        use_thinking = extra.get("thinking")
+        if use_thinking is None:
+            use_thinking = spec["thinking"] and (extra.get("scene") == "evaluate")
+        if current != chain[0]:
+            use_thinking = False
+        body = {
+            "model": spec["api"],
+            "messages": messages,
+            "temperature": 0.6,
+            "max_tokens": 8000,
+            "stream": True,
+        }
+        if spec["provider"] in ("zhipu", "deepseek") and (use_thinking or spec["thinking"] or spec["provider"] == "deepseek"):
+            body["thinking"] = {"type": "enabled" if use_thinking else "disabled"}
+        elif use_thinking:
+            body["enable_thinking"] = True
+        try:
+            resp = _http.post(
+                provider["url"],
+                headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
+                json=body,
+                timeout=180,
+                stream=True,
+            )
+            resp.raise_for_status()
+            break
+        except Exception as e:
+            try:
+                with open(os.path.join(os.path.dirname(__file__), "data", "llm_error.log"), "a", encoding="utf-8") as f:
+                    f.write("%s | %s | %s\n" % (current, type(e).__name__, e))
+            except Exception:
+                pass
+            resp = None
+    if resp is None:
+        return
+    for raw in resp.iter_lines(decode_unicode=True):
+        if not raw or not raw.startswith("data:"):
+            continue
+        data = raw[5:].strip()
+        if data == "[DONE]":
+            break
+        try:
+            obj = json.loads(data)
+        except Exception:
+            continue
+        delta = ((obj.get("choices") or [{}])[0].get("delta") or {})
+        reasoning = delta.get("reasoning_content") or ""
+        content = delta.get("content") or ""
+        if reasoning:
+            yield ("think", reasoning)
+        if content:
+            yield ("answer", _strip_think(content) if "<think>" in content else content)
+
+
+def iter_evaluate_stream(payload):
+    model_id = payload.get("model") or "deepseek-flash"
+    text = payload.get("text") or ""
+    filename = payload.get("filename") or ""
+    user = u"文件名：%s\n请先阅读下面全文，思考后再按选题、结构、方法、实验、写作写出完整评阅。每一部分用小标题单独成行，段与段之间空一行，每一部分都要有依据和修改意见：\n%s" % (filename, _clip(text, 40000))
+    fake = {
+        "model": model_id,
+        "text": "",
+        "filename": "",
+        "extra": {
+            "question": user,
+            "scene": "evaluate",
+            "history": [],
+            "system": SYSTEM_PROMPTS["evaluate"],
+            "thinking": True,
+        },
+    }
+    for kind, piece in iter_chat_stream(fake):
+        yield kind, piece
 
 
 def _is_demo_thesis(filename, text):
@@ -924,22 +1097,15 @@ def _try_json(text):
 
 
 def run_module(action, payload):
-    model_id = payload.get("model") or "glm-4-flash"
+    model_id = payload.get("model") or "deepseek-flash"
     text = payload.get("text") or ""
     filename = payload.get("filename") or ""
     extra = payload.get("extra") or {}
     history = payload.get("history") or []
 
     user_map = {
-        "chat": (
-            u"场景：%s\n问题：%s%s"
-            % (
-                extra.get("scene") or "writing",
-                extra.get("question") or text,
-                (u"\n已上传论文《%s》，回答必须紧扣正文：\n%s" % (filename, _clip(text, 6000))) if text else u"",
-            )
-        ),
-        "evaluate": u"文件名：%s\n请完整评估，总评和每条意见都要写具体：\n%s" % (filename, _clip(text, 6000)),
+        "chat": _chat_user_text(extra, text, filename),
+        "evaluate": u"文件名：%s\n请先阅读下面全文，再给出你自己的评估：\n%s" % (filename, _clip(text, 24000)),
         "outline": u"主题：%s\n文稿：\n%s" % (extra.get("topic") or _guess_topic(text, filename), _clip(text, 6000)),
         "coach": u"章节：%s\n学生作答：%s\n文稿摘录：%s"
         % (extra.get("chapter") or "", extra.get("answer") or "", _clip(text, 4000)),
@@ -955,7 +1121,7 @@ def run_module(action, payload):
         "translate": u"%s\n\n待译段落：\n%s"
         % (
             extra.get("note") or _translate_instruction(text),
-            _translate_excerpt(text),
+            text if filename == "reader-align.txt" else _translate_excerpt(text),
         ),
         "venue": u"根据这篇论文推荐期刊或会议，说明适合原因和投稿前要补的内容。不要向用户索要正文。\n文件：%s\n论文：\n%s"
         % (filename, _clip(text, 6000)),
@@ -963,6 +1129,8 @@ def run_module(action, payload):
         % (filename, _clip(text, 6000)),
     }
     sys_p = SYSTEM_PROMPTS.get(action) or SYSTEM_PROMPTS["chat"]
+    if action == "translate" and filename == "reader-align.txt":
+        sys_p = u"你是学术翻译。把每个【段N】下面的英文译成通顺中文，并原样保留【段N】编号。专名、公式、指标和参考文献作者名保持原样。不要写说明，不要合并段落。"
     user = user_map.get(action) or (
         u"主题：%s\n文件：%s\n附加：%s\n正文：\n%s"
         % (
@@ -977,22 +1145,25 @@ def run_module(action, payload):
         sys_p,
         user,
         history if action == "chat" else None,
-        2800 if action == "translate" else None,
+        6000 if action == "translate" and filename == "reader-align.txt" else (2800 if action == "translate" else None),
     )
     if action == "translate" and llm_text and not demo and _translation_missed(text, llm_text):
         again, again_demo = call_llm(
             model_id,
             sys_p,
             u"上一次没有翻译，只是复述了原文。%s\n\n待译段落：\n%s"
-            % (_translate_instruction(text), _translate_excerpt(text)),
+            % (
+                extra.get("note") or _translate_instruction(text),
+                text if filename == "reader-align.txt" else _translate_excerpt(text),
+            ),
             None,
-            2800,
+            6000 if filename == "reader-align.txt" else 2800,
         )
         if again and not again_demo:
             llm_text = again
 
     fallbacks = {
-        "chat": lambda: demo_chat(extra.get("scene") or "writing", extra.get("question") or text, model_id, extra.get("topic") or "", text),
+        "chat": lambda: {"mode": "offline", "source": "offline", "reply": u"在线模型这次没有返回结果，请再问一次。", "model": ""},
         "evaluate": lambda: demo_evaluate(text, filename, model_id),
         "outline": lambda: demo_outline(extra.get("topic"), text, model_id),
         "coach": lambda: demo_coach(extra.get("chapter"), extra.get("answer"), model_id, extra.get("topic") or "", text),
@@ -1057,49 +1228,13 @@ def run_module(action, payload):
                 parsed["sections"].extend([{u"title": c["title"], u"p": c["points"]} for c in info["chapters"]])
         if action == "evaluate":
             _normalize_evaluate(parsed)
-            if _evaluate_thin(parsed):
-                again, again_demo = call_llm(
-                    model_id,
-                    sys_p,
-                    u"上一次评估太短。请保持 score 和 overlap 不变，重写完整 JSON。summary 不少于 220 字。strengths、weaknesses、suggestions 各至少 4 条，每条不少于 50 字，并且必须是字符串。\n文件名：%s\n文稿：\n%s\n上一次结果：\n%s"
-                    % (
-                        filename,
-                        _clip(text, 6000),
-                        json.dumps(
-                            {
-                                "score": parsed.get("score"),
-                                "overlap": parsed.get("overlap"),
-                                "summary": parsed.get("summary"),
-                                "strengths": parsed.get("strengths"),
-                                "weaknesses": parsed.get("weaknesses"),
-                                "suggestions": parsed.get("suggestions"),
-                                "dimensions": parsed.get("dimensions"),
-                            },
-                            ensure_ascii=False,
-                        ),
-                    ),
-                )
-                if again and not again_demo:
-                    again_parsed = _try_json(again)
-                    if again_parsed and isinstance(again_parsed, dict):
-                        again_parsed["demo"] = False
-                        again_parsed["model"] = model_name(model_id)
-                        again_parsed["raw"] = again
-                        _normalize_evaluate(again_parsed)
-                        if (not _evaluate_thin(again_parsed)) or len(again_parsed.get("summary") or u"") > len(parsed.get("summary") or u""):
-                            parsed = again_parsed
-            if _evaluate_thin(parsed):
-                detail, detail_demo = call_llm(
-                    model_id,
-                    u"你是论文评审助手。根据文稿写详细评阅，不少于 700 字，分成总评、优点、不足、修改建议四部分。每部分都要引用文稿里的对象和材料。文稿没有的实验数字不要编。",
-                    u"文件名：%s\n文稿：\n%s" % (filename, _clip(text, 6000)),
-                )
-                if detail and not detail_demo:
-                    parsed["sections"] = list(parsed.get("sections") or []) + [{u"title": u"详细评阅", u"pre": detail}]
-        if action == "chat":
-            reply = parsed.get("reply") or u""
-            if len(reply) < 180:
-                parsed["reply"] = (reply + u"\n\n" + demo_chat(extra.get("scene") or "writing", extra.get("question") or text, model_id, topic, text)["reply"]).strip()
+            detail, detail_demo = call_llm(
+                model_id,
+                u"你是论文评审。先阅读全文，自己判断这篇文稿的问题、方法、实验和写作，再写出你的评阅。评阅要针对这篇正文，文稿没有的实验数字不要编。",
+                u"文件名：%s\n请阅读下面全文并写出评阅：\n%s" % (filename, _clip(text, 24000)),
+            )
+            if detail and not detail_demo:
+                parsed["sections"] = list(parsed.get("sections") or []) + [{u"title": u"详细评阅", u"pre": detail}]
         return parsed
 
     packed = {
@@ -1111,30 +1246,8 @@ def run_module(action, payload):
     topic = extra.get("topic") or _guess_topic(text, filename)
     if action == "chat":
         packed["reply"] = llm_text
-        if len(llm_text) < 700:
-            again, again_demo = call_llm(
-                model_id,
-                sys_p,
-                user + u"\n上一次回答太短。请重写完整回答，不少于 700 字，分成问题、方法、实验、局限四段。\n上一次回答：\n" + llm_text,
-                history if action == "chat" else None,
-            )
-            if again and not again_demo and len(again) > len(llm_text):
-                packed["reply"] = again
-                llm_text = again
-        if len(llm_text) < 180:
-            packed["reply"] = (llm_text + u"\n\n" + demo_chat(extra.get("scene") or "writing", extra.get("question") or text, model_id, topic, text)["reply"]).strip()
     else:
         packed["sections"] = [{u"title": u"模型输出", u"pre": llm_text}]
-        if action != "translate" and len(llm_text) < 500:
-            again, again_demo = call_llm(
-                model_id,
-                sys_p,
-                user + u"\n上一次回答太短。请重写完整结果，展开成可直接使用的段落和条目，不要只给提纲。\n上一次回答：\n" + llm_text,
-            )
-            if again and not again_demo and len(again) > len(llm_text):
-                packed["llm_text"] = again
-                packed["sections"] = [{u"title": u"模型输出", u"pre": again}]
-                llm_text = again
         if action == "outline" and len(llm_text) < 220:
             info = demo_outline(topic, text, model_id)
             packed["sections"].append({u"title": u"离线推断", u"p": u"模型回复过短。下面按「%s」展开。" % topic})

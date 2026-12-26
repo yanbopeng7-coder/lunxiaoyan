@@ -5,18 +5,18 @@ import { store, toast as coreToast, esc, sourceBadge } from './lab/core.js';
 import {
   ingestText, extractPdfText, listPapers, savePaper, deletePaper,
   loadDemoPair, renderPaperCard, structureReportHtml, getPaper, findDuplicates, addedSentences, pairScores,
-} from './lab/library.js';
-import { answerQuestion, comparePapers, evidenceListHtml, ragModelPrompt } from './lab/rag.js';
+} from './lab/library.js?v=61';
+import { answerQuestion, comparePapers, evidenceListHtml, ragModelPrompt } from './lab/rag.js?v=60';
 import {
   renderReader, bindReaderInteractions, jumpToCite,
   fillPendingWithModel, renderPairedRows,
-} from './lab/reader.js';
+} from './lab/reader.js?v=65';
 import {
   searchArxiv, filterQuality, drillDownRefs, recommendFromLibrary,
   itemToPaperDraft, renderSearchResults,
 } from './lab/retrieve.js?v=53';
-import { corpusToPapers, buildCitationGraph, generateSurvey, renderGraphSvg, DEMO_CORPUS } from './lab/graph.js';
-import { runAgent, renderPlanHtml, renderThoughtsHtml, planTasks } from './lab/agent.js?v=53';
+import { corpusToPapers, buildCitationGraph, generateSurvey, renderGraphSvg, DEMO_CORPUS } from './lab/graph.js?v=59';
+import { runAgent, renderPlanHtml, renderThoughtsHtml, planTasks } from './lab/agent.js?v=56';
 
 function $(id) { return document.getElementById(id); }
 function toast(msg) {
@@ -32,7 +32,7 @@ async function refreshLibraryList() {
   const box = $('libList');
   if (!box) return papers;
   if (!papers.length) {
-    box.innerHTML = '<p class="muted">文献库为空。可上传 PDF/TXT，或一键载入 Attention v1/v7 测例。</p>';
+    box.innerHTML = '<p class="muted">文献库为空。可上传 pdf、txt、md、docx，或一键载入注意力论文第1版到第7版测例。</p>';
     return papers;
   }
   box.innerHTML = papers.map(renderPaperCard).join('');
@@ -86,9 +86,9 @@ async function confirmDedup(paper, duplicates) {
         <p>${sourceBadge('offline')} 指纹去重（不是模型打分）。与库中《${esc(other.title)}》重合
           ${top.sameArxiv ? '，且 arXiv 编号相同（版本演进）' : ''}。</p>
         <ul>
-          <li>SimHash 相似度 ${((top.simhash || 0) * 100).toFixed(1)}%（汉明距离 ${top.hamming ?? '—'} / 64）</li>
-          <li>MinHash Jaccard ${((top.minhash || 0) * 100).toFixed(1)}%</li>
-          <li>判定分取二者较高值 ${((top.score || 0) * 100).toFixed(1)}%，阈值 72%</li>
+          <li>语义指纹相似度 ${((top.simhash || 0) * 100).toFixed(1)}%（差异位数 ${top.hamming ?? '—'} / 64）</li>
+          <li>文本片段重合度 ${((top.minhash || 0) * 100).toFixed(1)}%</li>
+          <li>判定分取二者较高值 ${((top.score || 0) * 100).toFixed(1)}%。短文不会只凭语义指纹判重复。</li>
         </ul>
         <p><b>建议：</b>${top.newerIsIncoming ? '库中已有较旧版本，建议保留/覆盖为较新版本。' : '库中版本可能更新，建议保留现有版本。'}</p>
         <p class="muted">下面是两篇正文里对得上的具体差异，不是只报一个百分比。</p>
@@ -143,14 +143,14 @@ function showLibResult(html) {
 
 window.loadScanOcrDemo = async function () {
   try {
-    toast('下载扫描件 PDF 并 OCR…');
+    toast('下载扫描件并识别文字…');
     const r = await fetch('static/demo/papers/attention-scan-ocr-demo.pdf', { cache: 'no-store' });
     const blob = await r.blob();
     const file = new File([blob], 'attention-scan-ocr-demo.pdf', { type: 'application/pdf' });
     const parsed = await extractPdfText(file, {
       maxOcrPages: 1,
       onProgress: (p) => {
-        if (p.phase === 'ocr') toast('OCR ' + p.page + '/' + p.total);
+        if (p.phase === 'ocr') toast('文字识别 ' + p.page + '/' + p.total);
       },
     });
     let body = String(parsed.text || '').replace(/--- Page \d+[^\n]*---/g, '').trim();
@@ -172,9 +172,9 @@ window.loadScanOcrDemo = async function () {
       `<h4>识别出的正文</h4><p class="muted">${esc(parsed.note || '')}</p><div class="pre" style="max-height:280px;overflow:auto;white-space:pre-wrap">${esc(body.slice(0, 1600))}</div>`);
     await commitPaper(paper, duplicates);
     await refreshLibraryList();
-    toast(parsed.ocrUsed ? '扫描件 OCR 入库完成' : (parsed.note || '已入库'));
+    toast(parsed.ocrUsed ? '扫描件文字识别并入库完成' : (parsed.note || '已入库'));
   } catch (e) {
-    toast('扫描 OCR 测例失败：' + (e.message || e));
+    toast('扫描件识别测例失败：' + (e.message || e));
   }
 };
 
@@ -216,8 +216,8 @@ window.loadAttentionDemo = async function () {
       });
     }
     showLibResult(
-      `<h4>Attention v1 → v7 正文差异</h4>` +
-      `<p>v1 摘要不含具体 BLEU；v7 摘要补上 28.4 BLEU，并新增公式、3.5 节和 Future Work。相似度按 SimHash / MinHash 现算。</p>` +
+      `<h4>注意力论文第1版到第7版正文差异</h4>` +
+      `<p>第1版摘要不含具体 BLEU；第7版摘要补上 28.4 BLEU，并新增公式、3.5 节和未来工作。相似度按语义指纹和文本片段重合度现算。</p>` +
       `<ul>${added.map((s) => `<li>${esc(s.slice(0, 220))}</li>`).join('') || '<li>没有新增句</li>'}</ul>` +
       structureReportHtml(r7.paper)
     );
@@ -229,18 +229,27 @@ window.loadAttentionDemo = async function () {
   }
 };
 
+let libIngesting = false;
 window.ingestLibFile = async function () {
   const inp = $('libFile');
   const f = inp && inp.files && inp.files[0];
   if (!f) { toast('请选择文件'); return; }
+  if (libIngesting) { toast('正在入库，请稍等'); return; }
+  const name = f.name || '';
+  if (!/\.(pdf|txt|md|docx)$/i.test(name)) {
+    toast(/\.doc$/i.test(name) ? '旧版 .doc 请先另存为 .docx 再上传' : '文献库请上传 pdf、txt、md 或 docx');
+    if (inp) inp.value = '';
+    return;
+  }
+  libIngesting = true;
   let text = '';
   let extra = {};
-  if (/\.pdf$/i.test(f.name)) {
-    try {
+  try {
+    if (/\.pdf$/i.test(name)) {
       toast('正在解析 PDF…');
       const r = await extractPdfText(f, {
         onProgress: (p) => {
-          if (p.phase === 'ocr') toast(`OCR 识别中 ${p.page}/${p.total}…`);
+          if (p.phase === 'ocr') toast(`文字识别中 ${p.page}/${p.total}…`);
           else if (p.phase === 'text' && p.page % 10 === 0) toast(`抽取文本层 ${p.page}/${p.total}…`);
         },
       });
@@ -248,21 +257,40 @@ window.ingestLibFile = async function () {
       extra.ocrNeeded = !!r.ocrNeeded;
       extra.ocrUsed = !!r.ocrUsed;
       if (r.note) toast(r.note);
-      else if (r.ocrUsed) toast('扫描件 OCR 完成');
+      else if (r.ocrUsed) toast('扫描件文字识别完成');
       else if (r.truncated) toast('长 PDF 已分级加载');
-    } catch (e) {
-      toast('PDF 解析失败：' + e.message);
-      return;
+    } else if (/\.docx$/i.test(name)) {
+      if (typeof window.LX_READ_FILE !== 'function') throw new Error('文档解析组件未加载');
+      toast('正在解析 Word…');
+      try {
+        text = await window.LX_READ_FILE(f);
+      } catch (e) {
+        if (/没有可提取的文字/.test(e.message || '')) {
+          throw new Error('这个 Word 里没有文字，内容是图片。请改传带文字的文件，或把正文粘贴入库。');
+        }
+        throw e;
+      }
+    } else {
+      text = await f.text();
     }
-  } else {
-    text = await f.text();
+    if (!String(text || '').trim()) throw new Error('这个文件里没有读到文字');
+    if (/\[OCR_(EMPTY|FAILED)\]|No text layer and OCR empty|OCR error/i.test(text)) {
+      throw new Error('这个 PDF 没有可读文字，扫描识别也没有认出内容。请换带文字的 pdf 或 docx，或把正文粘贴入库。');
+    }
+    const { paper, duplicates } = await ingestText(text, { filename: name, ...extra });
+    paper.ocrNeeded = !!extra.ocrNeeded;
+    paper.ocrUsed = !!extra.ocrUsed;
+    await commitPaper(paper, duplicates);
+    setHtml('libDetail', structureReportHtml(paper));
+    await refreshLibraryList();
+  } catch (e) {
+    const msg = '上传失败：' + (e.message || e);
+    toast(msg);
+    setHtml('libDetail', '<p class="muted">' + esc(msg) + '</p>');
+  } finally {
+    libIngesting = false;
+    if (inp) inp.value = '';
   }
-  const { paper, duplicates } = await ingestText(text, { filename: f.name, ...extra });
-  paper.ocrNeeded = !!extra.ocrNeeded;
-  paper.ocrUsed = !!extra.ocrUsed;
-  await commitPaper(paper, duplicates);
-  setHtml('libDetail', structureReportHtml(paper));
-  await refreshLibraryList();
 };
 
 function agentAuto() {
@@ -282,8 +310,8 @@ window.runResearchAgent = async function () {
   const goal = (($('agentGoal') && $('agentGoal').value) || '全流程科研演示').trim();
   setHtml('agentPlan', renderPlanHtml(planTasks(goal, { auto: agentAuto() })));
   setHtml('agentThoughts', '');
-  setHtml('agentResult', '<p class="muted">Agent 执行中…</p>');
-  toast('Agent 开始编排');
+  setHtml('agentResult', '<p class="muted">智能体执行中…</p>');
+  toast('智能体开始编排');
   const out = await runAgent(goal, {
     autoPlan: agentAuto(),
     question: ($('agentQuestion') && $('agentQuestion').value) || '',
@@ -297,12 +325,12 @@ window.runResearchAgent = async function () {
   out.results.forEach((r) => {
     if (r.html) html += `<div class="report">${r.html}</div>`;
     else if (r.data && r.data.mermaid) {
-      html += `<h4>Mermaid</h4><div class="pre">${esc(r.data.mermaid)}</div>`;
+      html += `<h4>流程图脚本</h4><div class="pre">${esc(r.data.mermaid)}</div>`;
     }
   });
   setHtml('agentResult', html);
   await refreshLibraryList();
-  toast(out.ok ? '科研 Agent 闭环完成（可纯前端演示）' : '部分步骤失败，见思考日志');
+  toast(out.ok ? '科研智能体闭环完成（可纯前端演示）' : '部分步骤失败，见思考日志');
 };
 
 window.ingestLibPaste = async function () {
@@ -317,7 +345,7 @@ window.ingestLibPaste = async function () {
 async function modelText(prompt) {
   if (typeof window.api !== 'function') return '';
   try {
-    const d = await window.api('chat', { question: prompt, scene: 'lit' }, prompt, 'rag.txt');
+    const d = await window.api('chat', { question: prompt, scene: 'lit' }, '', '');
     const offline = !d || d.demo || d.mode === 'demo' || d.mode === 'offline' || d.mode === 'pages';
     if (offline) return '';
     return String(d.reply || d.llm_text || '').trim();
@@ -398,7 +426,7 @@ window.polishReaderZh = async function () {
     toast('请先打开阅读器');
     return;
   }
-  toast('正在补全中文对照…');
+  toast('正在用当前模型补全中文对照…');
   const apiRun = async (body) => {
     if (typeof window.api === 'function') {
       return window.api(body.action, body.extra || {}, body.text, body.filename);
@@ -406,23 +434,29 @@ window.polishReaderZh = async function () {
     const base = (window.LX_API_BASE || '').replace(/\/$/, '');
     const headers = { 'Content-Type': 'application/json' };
     if (base) headers['X-Pinggy-No-Screen'] = '1';
+    const model = (document.getElementById('modelSelect') && document.getElementById('modelSelect').value) || 'deepseek-flash';
     const r = await fetch((base || '') + '/api/run', {
       method: 'POST',
       headers: headers,
-      body: JSON.stringify(Object.assign({ model: 'glm-4-flash' }, body)),
+      body: JSON.stringify(Object.assign({ model: model }, body)),
     });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
   };
   try {
-    const filled = await fillPendingWithModel(window._readerParas, apiRun);
+    const filled = await fillPendingWithModel(window._readerParas, apiRun, (p) => {
+      toast('正在补全，还剩 ' + p.left + ' 段…');
+    });
     const pair = document.querySelector('#scrollPair');
     if (pair) pair.innerHTML = renderPairedRows(window._readerParas);
     bindReaderInteractions($('readerRoot'));
     const hint = document.querySelector('.reader-hint');
-    if (filled && filled.usedModel) {
-      if (hint) hint.innerHTML = sourceBadge('model') + ' 已用模型补全待译段落；没改到的句子仍是离线译文。';
-      toast('中文对照已用模型更新');
+    if (filled && filled.usedModel && !filled.left) {
+      if (hint) hint.innerHTML = sourceBadge('model') + ' 已用当前模型补全全部待译段落。';
+      toast('中文对照已全部补全');
+    } else if (filled && filled.usedModel) {
+      if (hint) hint.innerHTML = sourceBadge('model') + ' 已补全一部分；还剩 ' + filled.left + ' 段，可再点一次。';
+      toast('还剩 ' + filled.left + ' 段未补全');
     } else {
       if (hint) hint.innerHTML = sourceBadge('offline') + ' 模型没连上，下面仍是本地译文，可以继续读。';
       toast('模型没连上，已保留本地译文');
@@ -530,7 +564,7 @@ window.runGraph = async function () {
   }
   const graph = buildCitationGraph(papers);
   const survey = generateSurvey(graph, papers);
-  setHtml('graphOut', sourceBadge('offline') + renderGraphSvg(graph) + '<div class="report">' + survey.html + '</div><p class="muted">PageRank 与综述提纲由本地图算法生成，不是大模型写的。</p>');
+  setHtml('graphOut', sourceBadge('offline') + renderGraphSvg(graph) + '<div class="report">' + survey.html + '</div><p class="muted">基石排序与综述提纲由本地图算法生成，不是大模型写的。</p>');
 };
 
 /** 保证库里至少有四篇可演示文献：Attention 两版、BERT、Bahdanau。已有的不重复塞。 */
@@ -578,5 +612,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     console.warn(e);
   }
   const libFile = $('libFile');
-  if (libFile) libFile.addEventListener('change', () => toast('已选择 ' + (libFile.files[0] && libFile.files[0].name)));
+  if (libFile) libFile.addEventListener('change', () => {
+    if (libFile.files && libFile.files[0]) window.ingestLibFile();
+  });
 });

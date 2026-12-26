@@ -38,11 +38,13 @@ export function retrieve(papers, question, { topK = 6, paperIds = null } = {}) {
     : papers;
   const { df, nDocs } = buildDf(pool);
   const qToks = contentTokens(question);
+  const enQ = qToks.filter((t) => /^[a-z][a-z0-9\-]{2,}$/.test(t));
   const scored = [];
   for (const p of pool) {
     for (const c of p.chunks || []) {
       const { score, hits } = scoreChunk(qToks, c, df, nDocs);
       if (score <= 0) continue;
+      if (enQ.length && !hits.some((h) => enQ.includes(h))) continue;
       scored.push({
         paperId: p.id,
         paperTitle: p.title,
@@ -174,7 +176,7 @@ export function comparePapers(papers, paperIds) {
 
   let md = `## 多文对比（${selected.length} 篇）\n\n`;
   md += `下表是从原文用字段匹配摘出的线索，空项为 —。这不是模型写的对比结论。\n\n`;
-  md += '\n| 论文 | BLEU/指标线索 | 硬件线索 | Optimizer | 层数 |\n|---|---|---|---|---|\n';
+  md += '\n| 论文 | BLEU/指标线索 | 硬件线索 | 优化器 | 层数 |\n|---|---|---|---|---|\n';
   rows.forEach((r) => {
     md += `| ${r.title.slice(0, 40)} ${citeToken(r.id, 1, 'Abstract')} | ${r.bleu} | ${r.gpu} | ${r.beta} | ${r.layers} |\n`;
   });
@@ -196,7 +198,7 @@ export function evidenceListHtml(evidence) {
   if (!evidence || !evidence.length) return '';
   return '<ol class="evidence-list">' + evidence.map((e) =>
     `<li><a class="cite" data-cite-paper="${esc(e.paperId)}" data-cite-page="${esc(e.page)}" href="#reader">p.${esc(e.page)}</a>
-      <b>${esc(e.paperTitle)}</b> · ${esc(e.section || '')} · BM25 ${e.score.toFixed(2)}
+      <b>${esc(e.paperTitle)}</b> · ${esc(e.section || '')} · 相关度 ${e.score.toFixed(2)}
       <div class="muted">${esc(trimQuote(e.text, 460))}</div></li>`
   ).join('') + '</ol>';
 }

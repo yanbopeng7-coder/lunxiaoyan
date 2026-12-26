@@ -39,7 +39,7 @@
   }
   function modelId() {
     var s = $("modelSelect");
-    return (s && s.value) || "glm-4-flash";
+    return (s && s.value) || "deepseek-flash";
   }
   function isStaticHost() {
     var h = location.hostname || "";
@@ -65,6 +65,7 @@
   // 密钥不进公开仓库：只读本机 localStorage；服务端用 .env / Worker Secret
   var BUILTIN_KEYS = { zhipu: "", groq: "" };
   var LIVE_MODELS = {
+    "deepseek-flash": { api: "deepseek-flash", thinking: true, provider: "deepseek" },
     "glm-4-flash": { api: "glm-4-flash", thinking: false, provider: "zhipu" },
     "glm-4-flash-250414": { api: "glm-4-flash-250414", thinking: false, provider: "zhipu" },
     "glm-4.7-flash": { api: "glm-4.7-flash", thinking: true, provider: "zhipu" },
@@ -76,6 +77,7 @@
     "groq-gpt120": { api: "openai/gpt-oss-120b", thinking: false, provider: "groq" }
   };
   var LIVE_URLS = {
+    deepseek: "https://api.deepseek.com/chat/completions",
     zhipu: "https://open.bigmodel.cn/api/paas/v4/chat/completions",
     silicon: "https://api.siliconflow.cn/v1/chat/completions",
     groq: "https://api.groq.com/openai/v1/chat/completions"
@@ -92,11 +94,12 @@
     return (localStorage.getItem("lx.groq") || BUILTIN_KEYS.groq || "").trim();
   }
   function currentSpec() {
-    return LIVE_MODELS[modelId()] || LIVE_MODELS["glm-4-flash"];
+    return LIVE_MODELS[modelId()] || LIVE_MODELS["deepseek-flash"];
   }
   function keyFor(spec) {
     if (spec.provider === "silicon") return siliconKey();
     if (spec.provider === "groq") return groqKey();
+    if (spec.provider === "deepseek") return (localStorage.getItem("lx.deepseek") || "").trim();
     return zhipuKey();
   }
   function stripThink(text) {
@@ -115,9 +118,9 @@
       if (text) {
         var body = String(text);
         if (body.length > 5000) body = body.slice(0, 5000) + "\n…（后文已截断）";
-        paper = "\n已上传论文《" + (filename || "文稿") + "》。回答必须紧扣这篇论文，不要再索要正文。\n论文正文：\n" + body + "\n";
+        paper = "\n用户上传了文稿《" + (filename || "文稿") + "》。只有当前问题与这篇文稿有关时才使用下面正文：\n" + body + "\n";
       }
-      return prior + "请直接回答用户这句话。给出具体写法或修改意见。没有上传论文时，按问题本身作答，不要只回复“请提供论文正文”。" + paper + "\n用户：" + (extra.question || "");
+      return prior + "请先看清用户这一句在问什么，再直接回答这个问题。用户问身份、常识、计算或其他话题时，按问题本身回答，不要改写成论文评阅。" + paper + "\n用户问题：" + (extra.question || "");
     }
     if (action === "refs") {
       var std = extra.standard || "GB/T 7714—2025 顺序编码制";
@@ -145,8 +148,9 @@
         { role: "user", content: liveAsk(action, extra, text, filename) }
       ]
     };
-    if (spec.thinking && spec.provider === "zhipu") body.thinking = { type: "disabled" };
-    if (spec.thinking && spec.provider === "silicon") body.enable_thinking = false;
+    if (spec.provider === "deepseek") body.thinking = { type: spec.thinking ? "enabled" : "disabled" };
+    if (spec.thinking && spec.provider === "zhipu") body.thinking = { type: "enabled" };
+    if (spec.thinking && spec.provider === "silicon") body.enable_thinking = true;
     // Pages 走同源公网代理，避免浏览器直连智谱被 CORS 拦截
     var liveUrl = (isStaticHost() && PUBLIC_API_BASE) ? (PUBLIC_API_BASE + "/api/llm") : LIVE_URLS[spec.provider];
     var headers = { "Content-Type": "application/json" };
@@ -436,12 +440,60 @@
     if (!q) return;
     if (input && !preset) input.value = "";
     chat.push({ role: "user", content: q });
+    var bot = { role: "bot", content: "" };
+    chat.push(bot);
     drawChat();
-    var prior = chat.slice(0, -1).slice(-6);
+    var prior = chat.slice(0, -2).slice(-6).map(function (m) {
+      var content = m.content || "";
+      if (m.role !== "user") {
+        var cut = content.indexOf("【回答】");
+        content = cut >= 0 ? content.slice(cut + 4).trim() : content.replace(/【思考】[\s\S]*$/, "").trim();
+      }
+      return { role: m.role, content: content };
+    });
     var paper = fileOf("chat");
-    api("chat", { scene: window.LX_SCENE || "writing", question: q, history: prior }, paper.text || "", paper.name || "").then(function (d) {
-      chat.push({ role: "bot", content: d.reply || d.llm_text || "已回复" });
-      drawChat();
+    var payload = {
+      action: "chat",
+      model: modelId(),
+      text: paper.text || "",
+      filename: paper.name || "",
+      extra: { scene: window.LX_SCENE || "writing", question: q, history: prior }
+    };
+    function finishFallback() {
+      return api("chat", payload.extra, payload.text, payload.filename).then(function (d) {
+        bot.content = d.reply || d.llm_text || "已回复";
+        drawChat();
+      });
+    }
+    if (isStaticHost()) {
+      chat.pop();
+      api("chat", payload.extra, payload.text, payload.filename).then(function (d) {
+        chat.push({ role: "bot", content: d.reply || d.llm_text || "已回复" });
+        drawChat();
+      });
+      return;
+    }
+    fetch("/api/chat-stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    }).then(function (r) {
+      if (!r.ok || !r.body) throw new Error("stream failed");
+      var reader = r.body.getReader();
+      var decoder = new TextDecoder("utf-8");
+      function pump() {
+        return reader.read().then(function (part) {
+          if (part.done) return;
+          bot.content += decoder.decode(part.value, { stream: true });
+          drawChat();
+          return pump();
+        });
+      }
+      return pump();
+    }).then(function () {
+      if (!bot.content) return finishFallback();
+    }).catch(function () {
+      return finishFallback();
     });
   };
   window.exportChat = function () {

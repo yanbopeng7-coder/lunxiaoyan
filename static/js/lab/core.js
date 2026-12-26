@@ -252,7 +252,7 @@ export const store = new Store();
 /* ---------- 模型网关（可插拔；默认本地推演，不内置任何密钥） ---------- */
 export const LLM_PRESETS = [
   { id: 'zhipu', name: '智谱 GLM', baseUrl: 'https://open.bigmodel.cn/api/paas/v4/chat/completions', model: 'glm-4-flash' },
-  { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1/chat/completions', model: 'deepseek-chat' },
+  { id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/chat/completions', model: 'deepseek-flash' },
   { id: 'openai', name: 'OpenAI 兼容', baseUrl: 'https://api.openai.com/v1/chat/completions', model: 'gpt-4o-mini' },
 ];
 const LLM_KEY = 'lx.agent.llm';

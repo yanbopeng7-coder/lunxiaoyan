@@ -56,7 +56,7 @@ export function parseStructuredText(raw, meta = {}) {
   const cleanedLines = lines.filter((l) => !/^---\s*Page \d+/.test(l) && !/^\[OCR_/.test(l));
   if (!title || /^---\s*Page/.test(title)) {
     const named = cleanedLines.find((l) => /attention is all you need/i.test(l));
-    title = named || cleanedLines.find((l) => l.length > 12 && l.length < 180) || title || 'Untitled';
+    title = named || cleanedLines.find((l) => l.length > 12 && l.length < 180) || title || '未命名';
     title = String(title).replace(/^title\s*:/i, '').trim().slice(0, 160);
   }
   const full = text;
@@ -260,7 +260,7 @@ export async function extractPdfText(file, opts = {}) {
           ocrUsed: true,
           numPages: doc.numPages,
           truncated: doc.numPages > ocrN,
-          note: `扫描件已 OCR 前 ${ocrParts.length} 页（共 ${doc.numPages} 页）。长书可继续分页入库。`,
+          note: `扫描件已文字识别前 ${ocrParts.length} 页（共 ${doc.numPages} 页）。长书可继续分页入库。`,
         };
       }
     } catch (e) {
@@ -269,7 +269,7 @@ export async function extractPdfText(file, opts = {}) {
         ocrNeeded: true,
         ocrUsed: false,
         numPages: doc.numPages,
-        note: '扫描件 OCR 失败（网络/CDN）。可粘贴文本或使用 Attention 测例。',
+        note: '扫描件文字识别失败（网络/CDN）。可粘贴文本或使用注意力论文测例。',
       };
     }
     return {
@@ -277,7 +277,7 @@ export async function extractPdfText(file, opts = {}) {
       ocrNeeded: true,
       ocrUsed: true,
       numPages: doc.numPages,
-      note: '扫描件 OCR 未识别出文字。',
+      note: '扫描件文字识别未认出文字。',
     };
   }
 
@@ -300,7 +300,10 @@ export function findDuplicates(paper, existing) {
     const ham = (paper.simhash && other.simhash) ? hamming(paper.simhash, other.simhash) : 64;
     const score = Math.max(sSim, mSim);
     const sameArxiv = paper.arxiv && other.arxiv && paper.arxiv.replace(/v\d+/i, '') === other.arxiv.replace(/v\d+/i, '');
-    if (score >= 0.72 || sameArxiv) {
+    const sameContent = paper.contentHash && other.contentHash && paper.contentHash === other.contentHash;
+    // SimHash alone is noisy on short notes, so a high SimHash still needs MinHash support.
+    const nearDup = mSim >= 0.72 || sSim >= 0.84 || (sSim >= 0.72 && mSim >= 0.50);
+    if (nearDup || sameArxiv || sameContent) {
       hits.push({
         other,
         score,
@@ -354,10 +357,54 @@ function summarizeDiff(oldP, newP) {
   return tips;
 }
 
+function localizeDemoPaper(paper) {
+  if (!paper) return paper;
+  let changed = false;
+  if (/^demo corpus$/i.test(String(paper.authors || '').trim())) {
+    paper.authors = '演示语料';
+    changed = true;
+  }
+  if (/^demo author$/i.test(String(paper.authors || '').trim())) {
+    paper.authors = '演示作者';
+    changed = true;
+  }
+  if (/^probe author$/i.test(String(paper.authors || '').trim())) {
+    paper.authors = '探测作者';
+    changed = true;
+  }
+  if (/^contest fixture$/i.test(String(paper.authors || '').trim())) {
+    paper.authors = '竞赛样例';
+    changed = true;
+  }
+  const swap = (s) => String(s || '')
+    .replace(/Authors:\s*Demo Corpus/ig, '作者：演示语料')
+    .replace(/Authors:\s*Demo Author/ig, '作者：演示作者');
+  if (/Authors:\s*Demo (Corpus|Author)/i.test(paper.text || '')) {
+    paper.text = swap(paper.text);
+    paper.chunks = (paper.chunks || []).map((c) => ({ ...c, text: swap(c.text) }));
+    paper.pages = (paper.pages || []).map((pg) => (typeof pg === 'string' ? swap(pg) : { ...pg, text: swap(pg && pg.text) }));
+    changed = true;
+  }
+  paper._localized = changed;
+  return paper;
+}
+
 export async function listPapers() {
   await store.open();
   const all = await store.getAll('papers');
-  return (all || []).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const papers = [];
+  for (const raw of all || []) {
+    const paper = localizeDemoPaper(raw);
+    if (paper && paper._localized) {
+      delete paper._localized;
+      paper.updatedAt = paper.updatedAt || Date.now();
+      await store.put('papers', paper.id, paper);
+    } else if (paper) {
+      delete paper._localized;
+    }
+    papers.push(paper);
+  }
+  return papers.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 }
 
 export async function getPaper(id) {
@@ -393,21 +440,31 @@ export async function loadDemoPair() {
   return { v1, v7 };
 }
 
+function displayAuthor(authors) {
+  const s = String(authors || '').trim();
+  if (!s) return '未知作者';
+  if (/^demo corpus$/i.test(s)) return '演示语料';
+  if (/^demo author$/i.test(s)) return '演示作者';
+  if (/^probe author$/i.test(s)) return '探测作者';
+  if (/^contest fixture$/i.test(s)) return '竞赛样例';
+  return s;
+}
+
 export function renderPaperCard(p) {
   return `<div class="paper-card" data-id="${esc(p.id)}">
     <b>${esc(p.title)}</b>
-    <div class="muted">${esc(p.authors || '未知作者')} · ${esc(p.arxiv || '无 arXiv')} · v${esc(p.version || 1)}</div>
-    <div class="muted">${(p.chunks || []).length} chunks · ${(p.refs || []).length} refs · ${fmtTime(p.updatedAt)}</div>
+    <div class="muted">${esc(displayAuthor(p.authors))} · ${esc(p.arxiv || '无 arXiv')} · v${esc(p.version || 1)}</div>
+    <div class="muted">${(p.chunks || []).length} 个检索块 · ${(p.refs || []).length} 条参考文献 · ${fmtTime(p.updatedAt)}</div>
   </div>`;
 }
 
 export function structureReportHtml(p) {
   return `<div class="struct-report">
     <p><b>标题</b>：${esc(p.title)}</p>
-    <p><b>作者</b>：${esc(p.authors || '—')}</p>
+    <p><b>作者</b>：${esc(p.authors ? displayAuthor(p.authors) : '—')}</p>
     <p><b>摘要</b>：${esc(trimQuote(p.abstract, 320))}</p>
     <p><b>标题树</b>：${(p.headings || []).slice(0, 12).map((h) => esc(h.title)).join(' / ') || '—'}</p>
     <p><b>表格</b> ${(p.tables || []).length} · <b>公式</b> ${(p.formulas || []).length} · <b>图</b> ${(p.figures || []).length} · <b>参考文献</b> ${(p.refs || []).length}</p>
-    <p><b>附录/长文</b>：共 ${esc((p.pages || []).length)} 页分片，${esc((p.chunks || []).length)} 个检索块${p.ocrNeeded ? '（扫描件待 OCR）' : ''}</p>
+    <p><b>附录/长文</b>：共 ${esc((p.pages || []).length)} 页分片，${esc((p.chunks || []).length)} 个检索块${p.ocrNeeded ? '（扫描件待识别）' : ''}</p>
   </div>`;
 }

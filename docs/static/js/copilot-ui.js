@@ -81,7 +81,7 @@ function parsePaperLines(raw) {
 window.runCsvViz = function () {
   const raw = ($("csvRaw") && $("csvRaw").value) || "";
   if (!raw.trim()) {
-    toast("请先粘贴或载入 CSV");
+    toast("请先粘贴或载入表格数据");
     return;
   }
   const parsed = parseCsv(raw);
@@ -93,12 +93,12 @@ window.runCsvViz = function () {
   const mpl = matplotlibScript(parsed, profile, chart);
   const tex = latexTable(parsed, profile);
   let html = "";
-  html += "<p><b>图表类型</b>：" + (chart.chartType || type) + " · " + (parsed.rows || []).length + " 行</p>";
+  html += "<p><b>图表类型</b>：" + ({ line: "折线图", bar: "柱状图", scatter: "散点图", radar: "雷达图" }[chart.chartType || type] || (chart.chartType || type)) + " · " + (parsed.rows || []).length + " 行</p>";
   if (chart.svg) html += "<div class='viz-svg'>" + chart.svg + "</div>";
   if (chart.invalidReason) html += "<p style='color:var(--muted)'>" + chart.invalidReason + "</p>";
-  html += "<h4>学术 Figure Caption</h4><p>" + String(cap || "") + "</p>";
-  html += preBlock("Matplotlib 脚本", mpl);
-  html += preBlock("booktabs 表格 (LaTeX)", tex);
+  html += "<h4>学术图注</h4><p>" + String(cap || "") + "</p>";
+  html += preBlock("绘图脚本", mpl);
+  html += preBlock("论文表格", tex);
   setHtml("csvOut", html);
   toast("图表已生成");
 };
@@ -108,13 +108,13 @@ window.loadCsvDemo = async function () {
     const r = await fetch("static/demo/metrics-demo.csv", { cache: "no-store" });
     const t = await r.text();
     if ($("csvRaw")) $("csvRaw").value = t;
-    toast("已载入演示 CSV");
+    toast("已载入演示数据");
   } catch (e) {
     if ($("csvRaw")) {
       $("csvRaw").value =
         "epoch,mAP50,precision,recall,FPS\n1,0.62,0.71,0.58,48\n2,0.71,0.76,0.65,47\n3,0.78,0.81,0.72,46\n4,0.83,0.84,0.78,45\n5,0.864,0.87,0.82,44\n";
     }
-    toast("已载入内置演示 CSV");
+    toast("已载入内置演示数据");
   }
 };
 
@@ -129,10 +129,10 @@ window.runDiagram = function () {
   const drawPrompt = "白底学术流程图，从左到右：" + idea + "。方框节点、细箭头，适合论文印刷，不要装饰性插画。";
   let html = "<p><span class='src-badge offline'>离线推断</span></p><div class='viz-svg'>" + svg + "</div>";
   html += preBlock("绘图提示", drawPrompt);
-  html += preBlock("Mermaid", toMermaid(spec));
-  html += preBlock("Graphviz DOT", toGraphviz(spec));
-  html += preBlock("TikZ", toTikz(spec));
-  html += preBlock("Matplotlib 拓扑脚本", toMatplotlib(spec));
+  html += preBlock("流程图脚本", toMermaid(spec));
+  html += preBlock("结构图脚本", toGraphviz(spec));
+  html += preBlock("论文插图脚本", toTikz(spec));
+  html += preBlock("拓扑绘图脚本", toMatplotlib(spec));
   setHtml("diagOut", html);
   toast("架构图已生成");
 };
@@ -141,7 +141,7 @@ window.runFramework = function () {
   const idea = (($("fwIdea") && $("fwIdea").value) || "").trim();
   const raw = (($("fwPapers") && $("fwPapers").value) || "").trim();
   if (!idea) {
-    toast("请先填写研究 idea");
+    toast("请先填写研究想法");
     return;
   }
   const papers = parsePaperLines(raw);
@@ -159,7 +159,7 @@ window.runFramework = function () {
   } else {
     html += "<p><b>未使用任何虚构参考文献。</b>请在左侧粘贴真实文献条目后再生成。</p>";
   }
-  html += "<h4>论文框架（Markdown）</h4><div class='pre'>" + String(out.markdown || "")
+  html += "<h4>论文框架</h4><div class='pre'>" + String(out.markdown || "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;") + "</div>";
